@@ -1,12 +1,13 @@
 # Dictare radiologică
 
-Dictare în limba română pentru rapoarte de radiologie: textul apare în timp ce vorbești, îl verifici și îl editezi, apoi îl blochezi ca versiune finală.
+Pagina: https://shuiu.github.io/Dictare-radiologie/
 
-- Pagina este un singur fișier, `index.html`. Pe iPhone se dictează cu microfonul tastaturii, din cauza unui defect din Safari (WebKit 321436).
-- Vocea este transcrisă de serviciul browserului (Google în Chrome) sau de tastatura iPhone-ului (Apple). Rapoartele rămân numai în browserul tău.
-- Variantă de probă: nu introduce date reale de pacient.
+Dictare în română cu text în timp real, verificare, apoi publicare. Microfonul este citit direct de pagină, iar vocea este transcrisă de un model care rulează în browser: sunetul nu pleacă de pe dispozitiv. Rapoartele rămân în browser. Variantă de probă: nu introduce date reale de pacient.
+
+La prima folosire se descarcă circa 135 MB.
 
 ## Licențe
-
-- Dicționarul inclus este un filtru construit din dicționarul Hunspell pentru română, © Rospell Team, GPL 2.0 / LGPL 2.1 / MPL 1.1.
-- Font: Atkinson Hyperlegible Next, SIL Open Font License 1.1.
+- Recunoașterea vocală: [Jackrabbit 110M (Romanian)](https://huggingface.co/surogate/jackrabbit-110m-ro), Surogate/Invergent, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), **numai uz necomercial**. Derivat din nvidia/parakeet-tdt_ctc-110m (CC BY 4.0). Modificări: exportat în ONNX, comprimat la 8 biți, împărțit în bucăți (`motor/enc.*.bin`, `pred.onnx`, `joint.onnx`).
+- [ONNX Runtime Web](https://github.com/microsoft/onnxruntime), MIT. În `ort-wasm-simd-threaded.mjs` este redusă memoria maximă cerută, ca să pornească pe iPhone.
+- [Silero VAD](https://github.com/snakers4/silero-vad), MIT.
+- Dicționarul de cuvinte: derivat din dicționarul Hunspell pentru română, GPL/LGPL/MPL.

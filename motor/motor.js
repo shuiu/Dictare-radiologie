@@ -1,0 +1,75 @@
+// Fir separat: descarcă modelul o singură dată, îl ține în memoria browserului și transcrie. Sunetul nu pleacă de pe dispozitiv.
+'use strict';
+importScripts('ort.wasm.min.js', 'nucleu.js?v=b23e8ee3');
+const say = (type, m = {}) => postMessage({ type, ...m });
+let rec = null, loading = null, d = null, no = 0;
+
+async function pieces() {
+  const man = await fetch('model.json', { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error('model.json ' + r.status); return r.json(); }).catch(async e => {
+    const r = await caches.match(new URL('model.json', location)); if (r) return r.json(); throw e; // fără internet, după prima descărcare
+  });
+  const cache = await caches.open('dictare-' + man.id).catch(() => null);
+  cache?.put('model.json', new Response(JSON.stringify(man))).catch(() => {});
+  return { man, cache };
+}
+async function download({ man, cache }) {
+  const all = new Uint8Array(man.size); let at = 0;
+  for (const p of man.parts) {
+    const url = new URL(p.name, location).href, hit = await cache?.match(url);
+    for (let go = 1; ; go++) try {
+      const r = hit && go === 1 ? hit : await fetch(url); if (!r.ok) throw new Error(p.name + ' ' + r.status);
+      const rd = r.body.getReader(); let n = 0;
+      for (;;) { const { done, value } = await rd.read(); if (done) break; if (n + value.length > p.size) throw new Error('mărime greșită'); all.set(value, at + n); n += value.length; say('progress', { got: at + n, size: man.size, cached: r === hit }); }
+      if (n !== p.size) throw new Error('descărcare incompletă');
+      if (r !== hit) await cache?.put(url, new Response(all.slice(at, at + n))).catch(() => { say('log', { text: 'modelul nu a încăput în memoria browserului' }); });
+      break;
+    } catch (e) { if (go >= 4) throw e; await new Promise(r => setTimeout(r, 1000 * go)); }
+    at += p.size;
+  }
+  for (const k of await caches.keys().catch(() => [])) if (k.startsWith('dictare-') && k !== 'dictare-' + man.id) caches.delete(k);
+  return all;
+}
+async function load() {
+  const t = Date.now(), p = await pieces(), { man } = p;
+  let all = await download(p);
+  say('loading');
+  ort.env.wasm.numThreads = 1; ort.env.wasm.wasmPaths = new URL('.', location).href;
+  const opt = { executionProviders: ['wasm'], enableCpuMemArena: false, enableMemPattern: false };
+  const get = async f => { const r = await fetch(f); if (!r.ok) throw new Error(f + ' ' + r.status); return r; };
+  const open = async f => ort.InferenceSession.create(new Uint8Array(await (await get(f)).arrayBuffer()), opt);
+  const vad = await open('silero_vad.onnx'), pred = await open('pred.onnx'), joint = await open('joint.onnx');
+  const tokens = (await (await get('tokens.txt')).text()).trimEnd().split('\n').map(l => l.split('\t')[0]);
+  const enc = await ort.InferenceSession.create(all, opt); all = null;
+  rec = new Recognizer(ort, { enc, pred, joint, vad }, tokens);
+  const w = Date.now(); await rec.decode(new Float32Array(RATE)); // prima rulare este mai lentă
+  say('ready', { seconds: (Date.now() - t) / 1000, first: Date.now() - w });
+}
+const waiting = [];
+onmessage = async ({ data: m }) => {
+  if (m.type === 'has') {
+    let has = false; try { const { man, cache } = await pieces(); has = !!cache && (await Promise.all(man.parts.map(p => cache.match(new URL(p.name, location).href)))).every(Boolean); say('has', { has, size: man.total }); } catch (e) { say('has', { has, error: e.message }); }
+    return;
+  }
+  if (m.type === 'load') {
+    if (rec) return say('ready', {});
+    loading ??= load().then(() => { for (const f of waiting.splice(0)) f(); }, e => { say('failed', { error: String(e?.message || e) }); }).finally(() => { loading = null; });
+    return;
+  }
+  if (m.type === 'start') {
+    const n = m.n, begin = () => {
+      const mine = f => (...a) => { if (n === no) f(...a); };
+      d = new Dictation(rec, m.rate, {
+        partial: mine((text, cost, len) => { say('partial', { n, text }); say('log', { text: `provizoriu: ${len.toFixed(1)} s de sunet în ${cost.toFixed(2)} s` }); }),
+        final: mine((text, unsure) => say('final', { n, text, unsure })), error: e => say('broken', { n, error: String(e?.message || e) }) });
+      for (const x of early.splice(0)) d.push(x);
+      if (over) end(n);
+    };
+    no = n; over = false; early.length = 0; d = null;
+    rec ? begin() : waiting.push(begin);
+    return;
+  }
+  if (m.type === 'audio' && m.n === no) return d ? d.push(m.x) : early.push(m.x);
+  if (m.type === 'stop' && m.n === no) { over = true; if (d) end(m.n); }
+};
+const early = []; let over = false;
+const end = n => d.stop().then(() => say('done', { n }));

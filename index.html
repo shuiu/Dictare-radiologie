@@ -142,8 +142,8 @@ dialog textarea{width:100%;border:1px solid var(--line);border-radius:6px;paddin
     <div id="list"></div>
     <div class="tools">
       <button id="termsBtn">Termenii mei</button>
-      <p id="trial" hidden>Variantă de probă. Vocea este transcrisă de serviciul browserului (Google în Chrome, Apple în Safari), iar rapoartele rămân numai în acest browser, care le poate șterge. Nu introduce date reale de pacient.</p>
-      <details id="tech" hidden><summary>Detalii tehnice</summary><p id="log"></p></details>
+      <p id="trial" hidden>Variantă de probă. Vocea este transcrisă pe acest dispozitiv și nu pleacă de pe el. Rapoartele rămân numai în acest browser, care le poate șterge. Nu introduce date reale de pacient.</p>
+      <details id="tech" hidden><summary>Detalii tehnice</summary><p>Recunoaștere: Jackrabbit 110M (Romanian) de la Surogate/Invergent, licență <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>, numai pentru uz necomercial, comprimat pentru browser.</p><p id="log"></p></details>
       <button id="phoneBtn">Conectează iPhone-ul</button>
     </div>
   </aside>
@@ -277,6 +277,7 @@ dialog textarea{width:100%;border:1px solid var(--line);border-radius:6px;paddin
 
   // litiazic / alitiazic, omogen / neomogen: o corectură nu adaugă și nu scoate o negație
   function flipsNegation(heard, term) {
+    if (/alitia/.test(heard) !== /alitia/.test(term)) return true; // și în cuvinte lipite: „colecistalitiazic”
     const real = w => termWords.has(w) || inDictionary(w);
     for (const p of ['ne', 'an', 'a']) {
       if (term.startsWith(p) && !heard.startsWith(p) && real(term.slice(p.length))) return true;
@@ -543,7 +544,7 @@ class BrowserStore {
 }
 </script>
 <script>
-// Două motoare de recunoaștere cu aceeași formă: start(on) și stop().
+// Două motoare de recunoaștere cu aceeași formă (ServerSpeech pe calculator, LocalSpeech în pagina găzduită): start(on) și stop().
 // on.partial(text), on.final(text, cuvinteNesigure), on.level(0..1), on.fail(mesaj)
 'use strict';
 const MIC_ERRORS = {
@@ -631,105 +632,90 @@ class ServerSpeech {
   }
 }
 
-// Recunoașterea vocală a browserului (Chrome, Edge, Safari pe Mac). Se poate opri singură după o pauză,
-// așa că repornește din mers, iar textul deja primit se păstrează. Pe iPhone nu se folosește, vezi KEYS în app.js.
-class BrowserSpeech {
-  static get available() { return !!(self.SpeechRecognition || self.webkitSpeechRecognition); }
-  static worked = false; // a venit cel puțin un cuvânt de la deschiderea paginii
+// Recunoaștere locală, în pagină: microfonul merge direct la un model care rulează în browser (motor/).
+class LocalSpeech {
   static log = [];       // jurnal fără text dictat, pentru depanare
-  static note(m) { BrowserSpeech.log.push(new Date().toLocaleTimeString('ro-RO') + ' ' + m); if (BrowserSpeech.log.length > 60) BrowserSpeech.log.shift(); }
+  static note(m) { LocalSpeech.log.push(new Date().toLocaleTimeString('ro-RO') + ' ' + m); if (LocalSpeech.log.length > 80) LocalSpeech.log.shift(); }
+  static state = 'off';  // off, missing (nedescărcat), download, loading, ready, error
+  static onstate = () => {};
+  static set(state, more = {}) { if (state !== LocalSpeech.state) LocalSpeech.note('model: ' + state); LocalSpeech.state = state; LocalSpeech.onstate(state, more); }
+  static open() {
+    if (typeof WebAssembly === 'undefined' || typeof AudioWorkletNode === 'undefined') return LocalSpeech.set('error', { error: 'Browserul acesta este prea vechi pentru recunoașterea locală. Actualizează iOS.', final: true });
+    const w = LocalSpeech.w = new Worker('motor/motor.js?v=b23e8ee3');
+    w.onerror = e => { LocalSpeech.note('motor: ' + e.message); LocalSpeech.set('error', { error: 'Motorul de recunoaștere nu a pornit. ' + (e.message || '') }); LocalSpeech.now?.lost(); };
+    w.onmessage = ({ data: m }) => {
+      const now = LocalSpeech.now;
+      if (m.type === 'has') { LocalSpeech.size = m.size; m.has ? LocalSpeech.load() : m.error ? LocalSpeech.set('error', { error: 'Verifică internetul. ' + m.error }) : LocalSpeech.set('missing'); }
+      else if (m.type === 'progress') { if (!m.cached || LocalSpeech.state === 'download') LocalSpeech.set('download', { got: m.got, size: m.size }); }
+      else if (m.type === 'loading') LocalSpeech.set('loading');
+      else if (m.type === 'ready') { if (m.seconds) LocalSpeech.note(`gata în ${m.seconds.toFixed(1)} s, prima rulare ${m.first} ms`); LocalSpeech.set('ready'); }
+      else if (m.type === 'failed') { LocalSpeech.note('eroare: ' + m.error); LocalSpeech.set('error', { error: m.error }); now?.lost(); }
+      else if (m.type === 'log') LocalSpeech.note(m.text);
+      else if (now && m.n === now.n) now.take(m);
+    };
+    w.postMessage({ type: 'has' });
+  }
+  static load() { LocalSpeech.set('loading'); navigator.storage?.persist?.().catch(() => {}); LocalSpeech.w.postMessage({ type: 'load' }); }
+  static again() { LocalSpeech.w?.terminate(); LocalSpeech.open(); }
 
-  start(on) {
-    this.on = on; this.active = true; this.tries = 0; this.last = Date.now();
-    return new Promise((ok, no) => {
-      this.settle = e => { if (!this.settle) return; this.settle = null; clearTimeout(this.late); if (e) { this.active = false; this.drop(); no(e); } else ok(); };
-      this.late = setTimeout(() => this.settle?.(new Error('Dictarea nu a pornit în acest browser.')), 20000);
-      this.session(); // direct din apăsare: Safari cere asta la prima pornire
-    }).then(() => { this.watch = setInterval(() => this.check(), 1000); });
+  async start(on) {
+    this.on = on; this.n = LocalSpeech.count = (LocalSpeech.count || 0) + 1;
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('Pagina nu are acces la microfon aici. Deschide-o direct în Safari.');
+    try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch { /* neacceptat */ }
+    this.ctx = new (self.AudioContext || self.webkitAudioContext)(); // direct din apăsare: Safari cere asta
+    const up = this.ctx.resume();
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
+    } catch (e) { this.release(); throw new Error(e.name === 'NotAllowedError' ? 'Pagina nu are voie la microfon. În Safari, apasă butonul din stânga adresei, alege setările site-ului și permite microfonul, apoi apasă din nou Dictează.' : MIC_ERRORS[e.name] || 'Microfonul nu a pornit: ' + e.message); }
+    try {
+      await this.ctx.audioWorklet.addModule('motor/captare.js?v=b23e8ee3');
+      await Promise.race([up, new Promise(r => setTimeout(r, 2000))]);
+      if (this.ctx.state !== 'running') await Promise.race([this.ctx.resume(), new Promise(r => setTimeout(r, 1000))]);
+      LocalSpeech.now = this;
+      LocalSpeech.w.postMessage({ type: 'start', n: this.n, rate: this.ctx.sampleRate });
+      this.node = new AudioWorkletNode(this.ctx, 'captare');
+      this.last = Date.now(); this.loud = Date.now();
+      this.node.port.onmessage = e => {
+        if (e.data === 'end') return this.ended?.();
+        let p = 0; for (const v of e.data) p = Math.max(p, Math.abs(v));
+        this.last = Date.now(); if (p > 1e-5) this.loud = this.last;
+        on.level(p);
+        LocalSpeech.w.postMessage({ type: 'audio', n: this.n, x: e.data }, [e.data.buffer]);
+      };
+      this.source = this.ctx.createMediaStreamSource(this.stream); this.source.connect(this.node);
+      this.node.connect(this.ctx.destination); // fără ieșire, dar Safari cere un graf legat
+      this.stream.getAudioTracks()[0].onended = () => on.fail('Microfonul s-a oprit. Textul de până acum este păstrat. Apasă din nou Dictează.');
+      this.ctx.onstatechange = () => { LocalSpeech.note('sunet: ' + this.ctx.state); if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') this.ctx.resume().catch(() => {}); };
+      this.watch = setInterval(() => {
+        const t = Date.now();
+        if (document.hidden) { this.last = this.loud = t; return; }
+        if (t - this.last > 4000 || t - this.loud > 6000) { LocalSpeech.note('niciun sunet, ' + this.ctx.state); clearInterval(this.watch); on.fail('Nu vine niciun sunet de la microfon. Verifică să nu îl folosească un apel sau altă aplicație, apoi apasă din nou Dictează.'); }
+      }, 1000);
+      LocalSpeech.note(`microfon pornit, ${this.ctx.sampleRate} Hz, ${this.ctx.state}`);
+    } catch (e) { this.release(); throw e; }
   }
-
-  session() {
-    const R = self.SpeechRecognition || self.webkitSpeechRecognition;
-    const r = new R(), s = { r, done: [], interim: '', got: false, born: Date.now() };
-    this.s = s;
-    r.lang = 'ro-RO'; r.continuous = true; r.interimResults = true;
-    const mine = f => e => { if (this.s === s) f(e); };
-    r.onstart = mine(() => { BrowserSpeech.note('pornit'); s.up = true; s.born = Date.now(); this.tries = 0; this.settle?.(); });
-    r.onresult = mine(e => this.results(s, e));
-    r.onerror = mine(e => {
-      BrowserSpeech.note('eroare ' + e.error);
-      if (e.error === 'no-speech' || e.error === 'aborted') return;
-      s.error = e.error;
-    });
-    r.onend = mine(() => { BrowserSpeech.note('încheiat'); this.ended(s); });
-    try { r.start(); } catch (e) { BrowserSpeech.note('start refuzat ' + e.name); setTimeout(() => this.s === s && this.ended(s), 0); }
+  take(m) {
+    if (m.type === 'partial') this.on.partial(m.text);
+    else if (m.type === 'final') { this.on.partial(''); if (m.text.replace(/[\s.,;:?!]/g, '')) this.on.final(m.text, m.unsure); }
+    else if (m.type === 'done') this.finished?.();
+    else if (m.type === 'broken') { LocalSpeech.note('eroare: ' + m.error); this.dead = true; this.finished?.(); this.on.fail('Recunoașterea s-a oprit: ' + m.error); }
   }
-
-  results(s, e) {
-    let interim = '';
-    for (let i = 0; i < e.results.length; i++) {
-      const res = e.results[i], t = (res[0]?.transcript ?? '').trim(); // Safari trimite și rezultate goale
-      const old = s.done[i];
-      if (old !== undefined) {
-        if (!t || t === old) continue;
-        // aceeași poziție cu alt text: fie continuarea textului deja scris, fie o frază nouă
-        const rest = BrowserSpeech.rest(old, t);
-        if (!rest) { if (res.isFinal) s.done[i] = t; continue; }
-        if (res.isFinal) { s.done[i] = t; this.commit(rest); } else interim += ' ' + rest;
-      } else if (res.isFinal) { s.done[i] = t; if (t) this.commit(t); }
-      else if (t) interim += ' ' + t;
-    }
-    interim = interim.trim();
-    if (interim || s.interim || s.fresh) { this.last = Date.now(); s.got = true; BrowserSpeech.worked = true; }
-    s.fresh = false; s.interim = interim;
-    BrowserSpeech.note(`rezultate ${e.results.length}, provizoriu ${interim.length}`);
-    this.on.partial(interim);
-  }
-  static rest(old, t) {
-    const a = old.split(/\s+/), b = t.split(/\s+/), eq = (x, y) => x?.toLowerCase().replace(/[.,;:]/g, '') === y?.toLowerCase().replace(/[.,;:]/g, '');
-    let same = 0; for (let i = 0; i < a.length; i++) if (eq(a[i], b[i])) same++;
-    return same >= Math.max(1, a.length * 0.6) ? b.slice(a.length).join(' ') : t;
-  }
-  commit(t) { this.s.fresh = true; this.on.final(t, []); }
-  keep(s) { if (s.interim) { const t = s.interim; s.interim = ''; this.on.final(t, []); this.on.partial(''); } }
-
-  ended(s) {
-    this.keep(s);
-    if (this.finished) { this.s = null; return this.finished(); }
-    if (!this.active) return;
-    const say = { 'not-allowed': 'Dictarea nu are acces la microfon.', 'service-not-allowed': 'Recunoașterea vocală nu este permisă. Pe iPhone, activează Siri sau Dictarea din Configurări.',
-      'audio-capture': MIC_ERRORS.NotFoundError, network: 'Recunoașterea vocală a browserului are nevoie de internet.', 'language-not-supported': 'Browserul nu recunoaște limba română.' };
-    const refused = ['not-allowed', 'service-not-allowed', 'language-not-supported'].includes(s.error);
-    // prima pornire refuzată nu se repetă; o repornire refuzată se mai încearcă de câteva ori
-    if ((refused && this.settle) || this.tries >= 4) {
-      const m = say[s.error] || (s.error ? 'Dictarea s-a oprit: ' + s.error + '.' : 'Dictarea s-a oprit.');
-      if (this.settle) return this.settle(new Error(m));
-      this.active = false; this.s = null;
-      return this.on.fail(m);
-    }
-    this.again(s.up && !s.error ? 80 : 300 * (this.tries + 1));
-  }
-  again(ms) {
-    this.tries++; this.s = null;
-    clearTimeout(this.next);
-    this.next = setTimeout(() => { if (this.active) this.session(); }, ms);
-  }
-  drop() { // uită sesiunea curentă, fără să aștepte după ea
-    const s = this.s; this.s = null;
-    try { s?.r.abort(); } catch { /* deja oprită */ }
-  }
-  check() {
-    if (!this.active) return;
-    const quiet = Date.now() - this.last;
-    if (!BrowserSpeech.worked && quiet > 15000) { this.active = false; return this.on.fail('Browserul nu a trimis niciun cuvânt în 15 secunde.'); }
+  lost() { this.dead = true; this.finished?.(); this.on.fail('Recunoașterea vocală s-a oprit. Textul de până acum este păstrat.'); }
+  release() {
+    clearInterval(this.watch);
+    this.stream?.getTracks().forEach(t => { t.onended = null; t.stop(); });
+    this.source?.disconnect(); this.node?.disconnect();
+    if (this.ctx) { this.ctx.onstatechange = null; if (this.ctx.state !== 'closed') this.ctx.close(); }
   }
   async stop() {
-    this.active = false;
-    clearInterval(this.watch); clearTimeout(this.next);
-    const s = this.s;
-    if (!s) return;
-    await Promise.race([new Promise(r => { this.finished = r; try { s.r.stop(); } catch { r(); } }), new Promise(r => setTimeout(r, 2500))]);
-    if (this.s) { this.keep(this.s); this.drop(); }
+    await Promise.race([new Promise(r => { this.ended = r; this.node.port.postMessage('flush'); }), new Promise(r => setTimeout(r, 500))]);
+    this.release(); LocalSpeech.note('microfon eliberat');
+    if (this.dead) return;
+    const end = new Promise(r => { this.finished = r; });
+    LocalSpeech.w.postMessage({ type: 'stop', n: this.n });
+    // modelul poate fi încă în pregătire: așteaptă cât timp dă semne de viață
+    await Promise.race([end, new Promise(r => setTimeout(r, 60000))]);
+    LocalSpeech.now = null;
   }
 }
 </script>
@@ -737,17 +723,7 @@ class BrowserSpeech {
 'use strict';
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const PLACE = document.querySelector('meta[name=dictare]').content; // calculator, link (pagină încadrată), gazduit (adresă proprie)
-const LOCAL = PLACE === 'calculator';
-// În aplicația Claude de pe iPhone paginile nu primesc microfonul, iar Safari nu îl dă sigur unei pagini încadrate.
-// Microfonul tastaturii merge în ambele, deci pe iPhone varianta din link scrie prin el.
-const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
-// Pe iOS recunoașterea vocală a paginii aude numai prima sesiune, apoi rămâne surdă până la închiderea Safari
-// (WebKit 321436, nerezolvat). De aceea varianta din browser scrie pe iPhone mereu prin tastatură.
-let KEYS = !LOCAL && IOS;
-const SYSTEM = IOS ? 'Atinge textul, apoi microfonul de pe tastatură.' : /Mac/.test(navigator.platform)
-  ? 'Folosește dictarea Mac-ului: clic în text, apoi apasă tasta cu microfon sau de două ori Fn (se activează din Configurări sistem, Tastatură, Dictare).'
-  : 'Folosește dictarea din Windows: clic în text, apoi Windows + H.';
+const LOCAL = document.querySelector('meta[name=dictare]').content === 'calculator'; // altfel pagina găzduită, cu recunoașterea în browser
 const ONPC = LOCAL && location.protocol === 'http:';
 const store = LOCAL ? new ServerStore() : new BrowserStore();
 const text = $('text'), mirror = $('mirror');
@@ -759,7 +735,7 @@ let live = null;         // { s, e } fragmentul provizoriu, în textul din câmp
 let anchor = null;       // unde intră următorul fragment cât timp microfonul este pornit
 let rec = null;          // motorul pornit
 let busy = false;        // pornire/oprire/publicare în curs
-let engineReady = !LOCAL;
+let engineReady = false;
 let undo = [];
 let baseTerms = [];
 const blank = () => ({ id: null, patient: '', exam: '', text: '', marks: {}, status: 'draft', rev: 0, versions: [] });
@@ -909,10 +885,10 @@ function render() {
   text.readOnly = pub; $('patient').readOnly = pub; $('exam').readOnly = pub;
   document.body.classList.toggle('read', pub); document.body.classList.toggle('checking', s === 'review');
   const vis = (id, v) => { $(id).hidden = !v; };
-  vis('check', s === 'review'); vis('mic', !pub); vis('undo', !pub); vis('autoLabel', s === 'draft' && !KEYS); vis('level', !pub && !KEYS);
+  vis('check', s === 'review'); vis('mic', !pub); vis('undo', !pub); vis('autoLabel', s === 'draft'); vis('level', !pub);
   vis('del', s === 'draft' && rep.id && !rep.versions.length && !on); vis('back', s === 'review'); vis('copy', pub); vis('print', pub && LOCAL); vis('fix', pub); vis('next', !pub);
   $('mic').classList.toggle('on', on); $('mic').disabled = busy || !engineReady;
-  $('mic').lastElementChild.textContent = busy === 'stop' ? 'Se încheie' : busy === 'start' ? 'Pornește' : on ? 'Oprește' : KEYS && document.activeElement === text ? 'Închide tastatura' : 'Dictează';
+  $('mic').lastElementChild.textContent = busy === 'stop' ? 'Se încheie' : busy === 'start' ? 'Pornește' : on ? 'Oprește' : 'Dictează';
   $('mic').title = 'Tasta F2';
   $('undo').disabled = busy || !undo.length || undo.at(-1).after !== settled();
   $('next').disabled = busy || !has;
@@ -978,7 +954,7 @@ const handlers = {
   },
   level(v) { levels.push(v); levels.shift(); drawLevel(); },
   warn(m) { notice(m); },
-  fail(m) { stopDictation().then(() => noVoice(m)); },
+  fail(m) { stopDictation().then(() => notice(m)); },
 };
 const levels = Array(24).fill(0);
 function drawLevel() {
@@ -990,22 +966,14 @@ let lock = null;
 async function startDictation() {
   if (rec || busy || !engineReady || rep.status === 'published') return;
   busy = 'start'; anchor = null; notice(''); levels.fill(0); render();
-  const r = LOCAL ? new ServerSpeech() : new BrowserSpeech();
+  const r = LOCAL ? new ServerSpeech() : new LocalSpeech();
   try {
-    if (!LOCAL && !BrowserSpeech.available) throw new Error('Browserul acesta nu recunoaște vocea.');
     if (document.activeElement !== text && text.selectionStart === 0 && text.selectionEnd === 0) text.setSelectionRange(text.value.length, text.value.length);
     await r.start(handlers);
     rec = r;
     navigator.wakeLock?.request('screen').then(l => { rec ? lock = l : l.release(); }).catch(() => {});
-  } catch (e) { noVoice(e.message); }
+  } catch (e) { notice(e.message); }
   busy = false; render();
-}
-// Browserul nu dă voce paginii: se dictează cu dictarea sistemului, direct în text.
-function noVoice(m) {
-  if (LOCAL) return notice(m);
-  const retry = ['Încearcă din nou', () => { KEYS = false; notice(''); startDictation(); }];
-  if (BrowserSpeech.worked) return notice(m + ' Textul de până acum este păstrat.', { actions: [retry] });
-  KEYS = true; notice(m + ' ' + SYSTEM, { actions: BrowserSpeech.available && PLACE !== 'link' && !IOS ? [retry] : [] });
 }
 let stopping = null;
 function stopDictation() {
@@ -1018,33 +986,7 @@ function stopDictation() {
     }
   })().finally(() => { stopping = null; });
 }
-function keyboard() {
-  if (document.activeElement === text) return text.blur();
-  notice(IOS ? 'Apasă microfonul din colțul de jos al tastaturii și vorbește. După o pauză lungă îl poți apăsa din nou.' : SYSTEM, { info: true });
-  text.focus(); // direct din atingere, altfel iPhone-ul nu deschide tastatura
-  if (!text.value) return;
-  text.setSelectionRange(text.value.length, text.value.length);
-}
-const toggle = () => KEYS ? keyboard() : rec ? stopDictation() : startDictation();
-text.addEventListener('focus', () => { if (KEYS) setTimeout(render); });
-text.addEventListener('blur', () => {
-  if (!KEYS) return;
-  if (rep.status === 'draft' && text.value.trim()) { tidyTyped(); touch(); }
-  setTimeout(render);
-});
-// Textul venit de la tastatură trece prin aceleași corecturi când se închide tastatura, ca să nu întrerupă dictarea iPhone-ului.
-function tidyTyped() {
-  const before = text.value, marks = structuredClone(rep.marks), keep = new Set(rep.marks.ok);
-  const out = before.split('\n').map(line => {
-    if (!line.trim()) return line;
-    const r = Text.process(line, true, keep);
-    rep.marks.unsure = [...new Set([...rep.marks.unsure, ...r.unknown])];
-    rep.marks.fixes = [...rep.marks.fixes.filter(f => !r.fixes.some(x => x.to.toLowerCase() === f.to.toLowerCase())), ...r.fixes];
-    return r.text;
-  }).join('\n');
-  if (out !== before) { undo.push({ at: 0, before, after: out, marks }); text.value = out; }
-  dirty = true;
-}
+const toggle = () => rec ? stopDictation() : startDictation();
 $('mic').onmousedown = e => e.preventDefault(); // cursorul rămâne în text
 $('mic').onclick = toggle;
 addEventListener('keydown', e => { if (e.key === 'F2' && !e.repeat && !document.querySelector('dialog[open]')) { e.preventDefault(); toggle(); } });
@@ -1063,7 +1005,6 @@ async function step(f) {
 }
 $('next').onclick = () => step(async () => {
   if (rep.status === 'draft') {
-    if (KEYS) tidyTyped();
     rep.status = 'review';
     if (!(await save({}))) rep.status = 'draft'; else $('work').scrollTop = 0;
   } else if (await save()) {
@@ -1106,12 +1047,8 @@ $('termsBtn').onclick = async () => {
     try { await store.saveTerms($('terms').value); applyTerms($('terms').value); render(); } catch (e) { notice(e.message); }
   }, { once: true });
 };
-$('phoneBtn').hidden = !ONPC; $('trial').hidden = LOCAL; $('tech').hidden = LOCAL || KEYS;
-$('tech').ontoggle = () => { $('log').textContent = BrowserSpeech.log.join('\n') || 'Încă nu ai dictat nimic.'; };
-if (KEYS) {
-  $('trial').textContent = 'Variantă de probă. Vocea este transcrisă de tastatura iPhone-ului, iar rapoartele rămân numai pe acest telefon și pot fi șterse de sistem. Nu introduce date reale de pacient.';
-  text.placeholder = 'Apasă Dictează, apoi microfonul din colțul de jos al tastaturii, și vorbește. Textul apare aici pe măsură ce vorbești.\n\nPentru română, alege întâi tastatura Română cu tasta glob. Dacă lipsește: Configurări, General, Tastatură.';
-}
+$('phoneBtn').hidden = !ONPC; $('trial').hidden = $('tech').hidden = LOCAL;
+$('tech').ontoggle = () => { $('log').textContent = LocalSpeech.log.join('\n') || 'Încă nu ai dictat nimic.'; };
 $('phoneBtn').onclick = async () => {
   const b = $('phoneBody');
   b.replaceChildren(el('p', { textContent: 'Se pregătește legătura.' })); $('phoneDlg').showModal();
@@ -1138,13 +1075,26 @@ async function watchEngine() {
   notice(say, { info: true, progress: s.state === 'download' ? s.progress : null, actions: [] });
   setTimeout(watchEngine, 1000);
 }
+function localEngine(state, m) {
+  const mb = n => Math.round(n / 1e6);
+  engineReady = state === 'ready' || state === 'loading'; // în timpul pregătirii vocea se înregistrează și se transcrie după
+  if (state === 'missing') { notice(`Recunoașterea vocală rulează pe telefon și se descarcă o singură dată: ${mb(LocalSpeech.size)} MB, de preferat pe Wi-Fi.`, { info: true, actions: [['Descarcă', () => LocalSpeech.load()]] }); $('notice').querySelector('button').className = 'main'; }
+  if (state === 'download') {
+    if (localEngine.at === mb(m.got)) return;
+    localEngine.at = mb(m.got);
+    engineReady = false; notice(`Se descarcă recunoașterea vocală: ${mb(m.got)} din ${mb(m.size)} MB. Ține pagina deschisă.`, { info: true, progress: 100 * m.got / m.size });
+  }
+  if (state === 'loading') notice('Se pregătește recunoașterea vocală. Durează câteva secunde.', { info: true, progress: undefined });
+  if (state === 'ready') notice('');
+  if (state === 'error') { engineReady = false; notice('Recunoașterea vocală nu a pornit. ' + m.error, { actions: m.final ? [] : [['Încearcă din nou', () => LocalSpeech.again()]] }); }
+  render();
+}
 addEventListener('beforeunload', e => { if (dirty || rec) e.preventDefault(); });
 addEventListener('visibilitychange', () => { if (document.hidden && dirty) save(); });
 (async () => {
   rep = blank(); rep.marks = marksOf(rep); render();
   try {
-    const [bloom, terms] = await Promise.all([self.DICTIONAR ? Uint8Array.from(atob(self.DICTIONAR), c => c.charCodeAt(0)) : LOCAL ? fetch('cuvinte.bin').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })
-      : fetch('cuvinte.txt').then(r => { if (!r.ok) throw 0; return r.text(); }).then(t => Uint8Array.from(atob(t), c => c.charCodeAt(0))), self.TERMENI || fetch('termeni.txt').then(r => { if (!r.ok) throw 0; return r.text(); })]);
+    const [bloom, terms] = await Promise.all([self.DICTIONAR ? Uint8Array.from(atob(self.DICTIONAR), c => c.charCodeAt(0)) : fetch('cuvinte.bin').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }), self.TERMENI || fetch('termeni.txt').then(r => { if (!r.ok) throw 0; return r.text(); })]);
     baseTerms = Text.parseTerms(terms);
     Text.setup(new Uint8Array(bloom), baseTerms);
     applyTerms(await store.terms());
@@ -1152,7 +1102,7 @@ addEventListener('visibilitychange', () => { if (document.hidden && dirty) save(
   let last = null; try { last = localStorage.getItem('raport'); } catch { /* fără memorie locală */ }
   if (last && !dirty) { try { const r = await store.get(last); if (r.status !== 'published' && !dirty) await show(last, true); } catch { /* șters între timp */ } }
   list();
-  if (LOCAL) watchEngine(); else if ($('notice').hidden) notice('Variantă de probă. Nu dicta date reale de pacient.', { info: true });
+  if (LOCAL) watchEngine(); else { LocalSpeech.onstate = localEngine; LocalSpeech.open(); }
 })();
 </script>
 </body>
