@@ -26,6 +26,7 @@ jobs:
           id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone') and 'Pro' in x['name']][-1])")
           echo "SIM=$id" >> "$GITHUB_ENV"
           xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id" # altfel testele de ecran încep pe un simulator încă ocupat
       - name: Compilează
         run: |
           set -o pipefail
@@ -33,7 +34,7 @@ jobs:
       - name: Teste
         run: |
           set -o pipefail
-          xcodebuild test-without-building -project Dictare.xcodeproj -scheme Dictare -destination "id=$SIM" -derivedDataPath build -resultBundlePath rezultat.xcresult 2>&1 | grep -E "error:|Test Case|MASURAT|Executed|\*\*"
+          xcodebuild test-without-building -parallel-testing-enabled NO -project Dictare.xcodeproj -scheme Dictare -destination "id=$SIM" -derivedDataPath build -resultBundlePath rezultat.xcresult 2>&1 | tee teste.log | grep -E "error:|Test Case|MASURAT|Executed|\*\*"
       - name: Capturi
         if: always()
         run: xcrun xcresulttool export attachments --path rezultat.xcresult --output-path capturi || true
@@ -41,11 +42,12 @@ jobs:
         if: always()
         with: { name: capturi, path: ios/capturi, if-no-files-found: ignore }
       - name: Dictare cu modelul adevărat
+        if: ${{ !cancelled() }}
         run: |
           set -o pipefail
           say -v '?' | grep ro_RO
           say -v Ioana -o /tmp/dictare.wav --data-format=LEF32@16000 "Ficat de dimensiuni normale, fără leziuni focale. [[slnc 1500]] Colecist fără calculi. [[slnc 1500]] Rinichi drept cu un chist de doisprezece milimetri."
-          TEST_RUNNER_INREGISTRARE=/tmp/dictare.wav xcodebuild test-without-building -project Dictare.xcodeproj -scheme Dictare -destination "id=$SIM" -derivedDataPath build -only-testing:Teste/SpeechTests/testRealModel 2>&1 | tee model.log | grep -E "error:|Test Case|MASURAT|Executed|\*\*" || { tail -60 model.log; exit 1; }
+          TEST_RUNNER_INREGISTRARE=/tmp/dictare.wav xcodebuild test-without-building -parallel-testing-enabled NO -project Dictare.xcodeproj -scheme Dictare -destination "id=$SIM" -derivedDataPath build -only-testing:Teste/SpeechTests/testRealModel 2>&1 | tee model.log | grep -E "error:|Test Case|MASURAT|Executed|\*\*" || { tail -60 model.log; exit 1; }
   iphone:
     runs-on: macos-26
     timeout-minutes: 40

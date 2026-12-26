@@ -5,7 +5,7 @@ final class FluxTests: XCTestCase {
     private let app = XCUIApplication()
 
     private func shot(_ name: String) {
-        let a = XCTAttachment(screenshot: app.screenshot())
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         a.name = name
         a.lifetime = .keepAlways
         add(a)
