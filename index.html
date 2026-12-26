@@ -52,6 +52,7 @@ h1{font-size:22px;line-height:1.1;margin:0}
 #list p{padding:0 16px;font-size:15px}
 .tools{display:grid;gap:4px}
 .tools p{margin:0;font-size:14px;line-height:1.4}
+.tools details p{max-height:180px;overflow-y:auto}
 .tools button{background:none;border:0;text-align:start;padding-inline:0;text-decoration:underline;text-underline-offset:4px}
 
 main{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
@@ -142,6 +143,7 @@ dialog textarea{width:100%;border:1px solid var(--line);border-radius:6px;paddin
     <div class="tools">
       <button id="termsBtn">Termenii mei</button>
       <p id="trial" hidden>Variantă de probă. Vocea este transcrisă de serviciul browserului (Google în Chrome, Apple în Safari), iar rapoartele rămân numai în acest browser, care le poate șterge. Nu introduce date reale de pacient.</p>
+      <details id="tech" hidden><summary>Detalii tehnice</summary><p id="log"></p></details>
       <button id="phoneBtn">Conectează iPhone-ul</button>
     </div>
   </aside>
@@ -629,53 +631,114 @@ class ServerSpeech {
   }
 }
 
+// Recunoașterea vocală a browserului. Safari de pe iPhone o oprește sau o lasă să tacă după o pauză,
+// așa că sesiunile se schimbă din mers, iar textul deja primit se păstrează la fiecare schimbare.
 class BrowserSpeech {
   static get available() { return !!(self.SpeechRecognition || self.webkitSpeechRecognition); }
+  static worked = false; // a venit cel puțin un cuvânt de la deschiderea paginii
+  static log = [];       // jurnal fără text dictat, pentru depanare
+  static note(m) { BrowserSpeech.log.push(new Date().toLocaleTimeString('ro-RO') + ' ' + m); if (BrowserSpeech.log.length > 60) BrowserSpeech.log.shift(); }
+
   start(on) {
-    this.on = on; this.active = true;
+    this.on = on; this.active = true; this.tries = 0; this.last = Date.now();
     return new Promise((ok, no) => {
-      const late = setTimeout(() => { this.active = false; no(new Error('Dictarea nu a pornit în acest browser.')); try { this.r.abort(); } catch { /* deja oprit */ } }, 20000);
-      this.begun = () => { clearTimeout(late); ok(); };
-      this.refused = e => { clearTimeout(late); no(e); };
-      this.session();
-    }).then(() => { this.quiet = setTimeout(() => { if (this.active) on.fail('Browserul nu a trimis niciun cuvânt în 12 secunde.'); }, 12000); });
+      this.settle = e => { if (!this.settle) return; this.settle = null; clearTimeout(this.late); if (e) { this.active = false; this.drop(); no(e); } else ok(); };
+      this.late = setTimeout(() => this.settle?.(new Error('Dictarea nu a pornit în acest browser.')), 20000);
+      this.session(); // direct din apăsare: Safari cere asta la prima pornire
+    }).then(() => { this.watch = setInterval(() => this.check(), 1000); });
   }
+
   session() {
     const R = self.SpeechRecognition || self.webkitSpeechRecognition;
-    const r = this.r = new R();
+    const r = new R(), s = { r, done: [], interim: '', got: false, born: Date.now() };
+    this.s = s;
     r.lang = 'ro-RO'; r.continuous = true; r.interimResults = true;
-    let done = 0, interim = '';
-    r.onstart = () => { this.heard = true; this.begun(); };
-    r.onresult = e => {
-      clearTimeout(this.quiet);
-      interim = '';
-      for (let i = done; i < e.results.length; i++) {
-        const t = e.results[i][0].transcript;
-        if (e.results[i].isFinal && i === done) { done++; if (t.trim()) this.on.final(t, []); } else interim += t;
-      }
-      this.on.partial(interim);
-    };
-    r.onerror = e => {
+    const mine = f => e => { if (this.s === s) f(e); };
+    r.onstart = mine(() => { BrowserSpeech.note('pornit'); s.up = true; s.born = Date.now(); this.tries = 0; this.settle?.(); });
+    r.onresult = mine(e => this.results(s, e));
+    r.onerror = mine(e => {
+      BrowserSpeech.note('eroare ' + e.error);
       if (e.error === 'no-speech' || e.error === 'aborted') return;
-      const m = { 'not-allowed': 'Dictarea nu are acces la microfon.', 'service-not-allowed': 'Dictarea prin browser nu este permisă aici.',
-        'audio-capture': MIC_ERRORS.NotFoundError, network: 'Recunoașterea vocală a browserului are nevoie de internet.', 'language-not-supported': 'Browserul nu recunoaște limba română. Folosește Chrome sau Safari.' }[e.error] || 'Dictarea s-a oprit: ' + e.error;
-      const was = this.active; this.active = false;
-      this.refused(new Error(m));
-      if (was) this.on.fail(m);
-    };
-    r.onend = () => {
-      this.refused(new Error('Dictarea nu a pornit în acest browser.')); // fără efect dacă a pornit deja
-      if (interim.trim()) { this.on.final(interim, []); interim = ''; this.on.partial(''); }
-      if (this.active && this.heard) setTimeout(() => this.active && this.session(), 150); // browserul se oprește singur după o pauză
-      this.finished?.();
-    };
-    r.start();
+      s.error = e.error;
+    });
+    r.onend = mine(() => { BrowserSpeech.note('încheiat'); this.ended(s); });
+    try { r.start(); } catch (e) { BrowserSpeech.note('start refuzat ' + e.name); setTimeout(() => this.s === s && this.ended(s), 0); }
+  }
+
+  results(s, e) {
+    let interim = '';
+    for (let i = 0; i < e.results.length; i++) {
+      const res = e.results[i], t = (res[0]?.transcript ?? '').trim(); // Safari trimite și rezultate goale
+      const old = s.done[i];
+      if (old !== undefined) {
+        if (!t || t === old) continue;
+        // aceeași poziție cu alt text: fie continuarea textului deja scris, fie o frază nouă
+        const rest = BrowserSpeech.rest(old, t);
+        if (!rest) { if (res.isFinal) s.done[i] = t; continue; }
+        if (res.isFinal) { s.done[i] = t; this.commit(rest); } else interim += ' ' + rest;
+      } else if (res.isFinal) { s.done[i] = t; if (t) this.commit(t); }
+      else if (t) interim += ' ' + t;
+    }
+    interim = interim.trim();
+    if (interim || s.interim || s.fresh) { this.last = Date.now(); s.got = true; BrowserSpeech.worked = true; }
+    s.fresh = false; s.interim = interim;
+    BrowserSpeech.note(`rezultate ${e.results.length}, provizoriu ${interim.length}`);
+    this.on.partial(interim);
+  }
+  static rest(old, t) {
+    const a = old.split(/\s+/), b = t.split(/\s+/), eq = (x, y) => x?.toLowerCase().replace(/[.,;:]/g, '') === y?.toLowerCase().replace(/[.,;:]/g, '');
+    let same = 0; for (let i = 0; i < a.length; i++) if (eq(a[i], b[i])) same++;
+    return same >= Math.max(1, a.length * 0.6) ? b.slice(a.length).join(' ') : t;
+  }
+  commit(t) { this.s.fresh = true; this.on.final(t, []); }
+  keep(s) { if (s.interim) { const t = s.interim; s.interim = ''; this.on.final(t, []); this.on.partial(''); } }
+
+  ended(s) {
+    this.keep(s);
+    if (this.finished) { this.s = null; return this.finished(); }
+    if (!this.active) return;
+    const say = { 'not-allowed': 'Dictarea nu are acces la microfon.', 'service-not-allowed': 'Recunoașterea vocală nu este permisă. Pe iPhone, activează Siri sau Dictarea din Configurări.',
+      'audio-capture': MIC_ERRORS.NotFoundError, network: 'Recunoașterea vocală a browserului are nevoie de internet.', 'language-not-supported': 'Browserul nu recunoaște limba română.' };
+    const refused = ['not-allowed', 'service-not-allowed', 'language-not-supported'].includes(s.error);
+    // prima pornire refuzată nu se repetă; o repornire refuzată se mai încearcă de câteva ori
+    if ((refused && this.settle) || this.tries >= 4) {
+      const m = say[s.error] || (s.error ? 'Dictarea s-a oprit: ' + s.error + '.' : 'Dictarea s-a oprit.');
+      if (this.settle) return this.settle(new Error(m));
+      this.active = false; this.s = null;
+      return this.on.fail(m);
+    }
+    this.again(s.up && !s.error ? 80 : 300 * (this.tries + 1));
+  }
+  again(ms) {
+    this.tries++; this.s = null;
+    clearTimeout(this.next);
+    this.next = setTimeout(() => { if (this.active) this.session(); }, ms);
+  }
+  drop() { // uită sesiunea curentă, fără să aștepte după ea
+    const s = this.s; this.s = null;
+    try { s?.r.abort(); } catch { /* deja oprită */ }
+  }
+  check() {
+    if (!this.active) return;
+    const now = Date.now(), quiet = now - this.last, s = this.s;
+    if (!BrowserSpeech.worked && quiet > 15000) { this.active = false; return this.on.fail('Browserul nu a trimis niciun cuvânt în 15 secunde.'); }
+    if (!IOS || !s) return;
+    // sesiune care nu mai pornește, sau care tace după ce a dat text: Safari o poate lăsa blocată fără să anunțe
+    const stuck = !s.up ? now - s.born > 4000 : (s.got && quiet > 4000) || now - Math.max(s.born, this.last) > 15000;
+    if (!stuck) return;
+    BrowserSpeech.note('schimb sesiunea');
+    this.keep(s); this.drop();
+    if (this.tries >= 4) { this.active = false; return this.on.fail('Dictarea s-a oprit.'); }
+    this.again(250);
   }
   async stop() {
-    clearTimeout(this.quiet);
-    if (!this.active) return;
     this.active = false;
-    await Promise.race([new Promise(r => { this.finished = r; try { this.r.stop(); } catch { r(); } }), new Promise(r => setTimeout(r, 4000))]);
+    clearInterval(this.watch); clearTimeout(this.next);
+    const s = this.s;
+    if (!s) return;
+    await Promise.race([new Promise(r => { this.finished = r; try { s.r.stop(); } catch { r(); } }), new Promise(r => setTimeout(r, 2500))]);
+    if (this.s) { this.keep(this.s); this.drop(); }
+    await new Promise(r => setTimeout(r, IOS ? 250 : 0)); // Safari eliberează microfonul puțin mai târziu
   }
 }
 </script>
@@ -948,7 +1011,9 @@ async function startDictation() {
 // Browserul nu dă voce paginii: se dictează cu dictarea sistemului, direct în text.
 function noVoice(m) {
   if (LOCAL) return notice(m);
-  KEYS = true; notice(m + ' ' + SYSTEM);
+  const retry = ['Încearcă din nou', () => { KEYS = false; notice(''); startDictation(); }];
+  if (BrowserSpeech.worked) return notice(m + ' Textul de până acum este păstrat.', { actions: [retry] });
+  KEYS = true; notice(m + ' ' + SYSTEM, { actions: BrowserSpeech.available && PLACE !== 'link' ? [retry] : [] });
 }
 let stopping = null;
 function stopDictation() {
@@ -1044,7 +1109,8 @@ $('termsBtn').onclick = async () => {
     try { await store.saveTerms($('terms').value); applyTerms($('terms').value); render(); } catch (e) { notice(e.message); }
   }, { once: true });
 };
-$('phoneBtn').hidden = !ONPC; $('trial').hidden = LOCAL;
+$('phoneBtn').hidden = !ONPC; $('trial').hidden = LOCAL; $('tech').hidden = LOCAL;
+$('tech').ontoggle = () => { $('log').textContent = BrowserSpeech.log.join('\n') || 'Încă nu ai dictat nimic.'; };
 if (IOS && PLACE === 'gazduit' && !KEYS) $('trial').textContent = 'Variantă de probă. Vocea este transcrisă de Apple, iar rapoartele rămân numai în acest browser și pot fi șterse. Nu introduce date reale de pacient. Deschide pagina în Safari, nu de pe ecranul principal.';
 if (KEYS) {
   $('trial').textContent = 'Variantă de probă. Vocea este transcrisă de tastatura iPhone-ului, iar rapoartele rămân numai pe acest telefon și pot fi șterse de sistem. Nu introduce date reale de pacient.';
