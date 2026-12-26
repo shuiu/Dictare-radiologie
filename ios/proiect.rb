@@ -43,7 +43,6 @@ settings = {
            'ASSETCATALOG_COMPILER_APPICON_NAME' => 'AppIcon', 'ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME' => 'Accent',
            'INFOPLIST_KEY_CFBundleDisplayName' => 'Dictare',
            'INFOPLIST_KEY_NSMicrophoneUsageDescription' => 'Microfonul este folosit pentru a scrie raportul în timp ce vorbești.',
-           'INFOPLIST_KEY_NSSpeechRecognitionUsageDescription' => 'Dacă alegi serviciul Apple, vocea poate fi trimisă la Apple pentru a fi transformată în text.',
            'INFOPLIST_KEY_ITSAppUsesNonExemptEncryption' => 'NO', 'INFOPLIST_KEY_UILaunchScreen_Generation' => 'YES',
            'INFOPLIST_KEY_UIApplicationSceneManifest_Generation' => 'YES',
            'INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad' => 'UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight',

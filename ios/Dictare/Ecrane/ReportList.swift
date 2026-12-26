@@ -4,9 +4,12 @@ import SwiftUI
 struct ReportList: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Report.updated, order: .reverse) private var reports: [Report]
+    @AppStorage("modelOferit") private var offered = false
     @State private var search = ""
     @State private var path: [Report] = []
     @State private var settings = false
+    @State private var settingUp = false
+    @Environment(VoiceModel.self) private var voice
     @State private var deleting: Report?
     @State private var problem: String?
 
@@ -48,6 +51,11 @@ struct ReportList: View {
             }
             .navigationDestination(for: Report.self) { ReportScreen(report: $0, context: context) }
             .sheet(isPresented: $settings) { SettingsScreen() }
+            .sheet(isPresented: $settingUp) { VoiceSetup() }
+            .onAppear {
+                if voice.needsDownload, !offered { settingUp = true }
+                offered = true
+            }
             .confirmationDialog("Ștergi ciorna?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                                 titleVisibility: .visible, presenting: deleting) { report in
                 Button("Șterge ciorna", role: .destructive) { attempt { try ReportStore.delete(report, in: context) } }

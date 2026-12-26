@@ -18,7 +18,7 @@ struct DictareApp: App {
                     .modelContainer(container)
                     .environment(voice)
                     .tint(.accent)
-                    .task { await voice.prepareIfDownloaded() }
+                    .task { voice.prepareIfDownloaded() }
             case .failure(let error):
                 // Nu ștergem niciodată baza de date ca să „reparăm” pornirea.
                 ContentUnavailableView("Rapoartele nu pot fi deschise", systemImage: "externaldrive.badge.exclamationmark",

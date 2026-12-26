@@ -59,11 +59,6 @@ final class TextEngine {
         }
     }
 
-    /// Termeni pentru recunoașterea Apple, care acceptă cel mult 100. Ai utilizatorului au prioritate.
-    var hints: [String] {
-        Array((Self.lines(Self.ownTerms) + baseTerms.filter { $0.count >= 8 }).prefix(100))
-    }
-
     /// Text provizoriu: doar comenzile vocale, fără corecturi, ca să fie rapid.
     func partial(_ raw: String) -> String { call("partial", raw)?.toString() ?? raw }
 

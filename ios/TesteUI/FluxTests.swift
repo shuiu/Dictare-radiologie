@@ -13,15 +13,12 @@ final class FluxTests: XCTestCase {
 
     func testFromDraftToPublished() {
         continueAfterFailure = false
-        app.launchArguments = ["-memorie", "-AppleLanguages", "(ro)", "-AppleLocale", "ro_RO"]
+        app.launchArguments = ["-memorie", "-modelOferit", "NO", "-AppleLanguages", "(ro)", "-AppleLocale", "ro_RO"]
         app.launch()
+        XCTAssertTrue(app.navigationBars["Modelul vocal"].waitForExistence(timeout: 10))
+        shot("1-model")
+        app.buttons["Mai târziu"].tap()
         app.buttons["Raport nou"].tap()
-
-        // Prima dictare cere alegerea recunoașterii.
-        app.buttons["dicteaza"].tap()
-        XCTAssertTrue(app.navigationBars["Cum recunoaște vocea"].waitForExistence(timeout: 5))
-        shot("1-recunoastere")
-        app.buttons["Gata"].tap()
 
         let exam = app.textFields["Examinare"]
         exam.tap()

@@ -4,11 +4,10 @@ import SwiftUI
 struct ReportScreen: View {
     @Bindable var report: Report
     @State private var editor: ReportEditor
-    @State private var choosing = false
+    @State private var settingUp = false
     @Environment(VoiceModel.self) private var voice
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var phase
-    @AppStorage(VoiceChoice.key) private var choice = ""
 
     init(report: Report, context: ModelContext) {
         self.report = report
@@ -22,7 +21,7 @@ struct ReportScreen: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { bar }
         .navigationTitle(report.status.title)
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $choosing) { VoiceSetup() }
+        .sheet(isPresented: $settingUp) { VoiceSetup() }
         .onChange(of: phase) { _, now in
             guard now == .background else { return }
             editor.saveNow()
@@ -54,7 +53,7 @@ struct ReportScreen: View {
             ZStack(alignment: .topLeading) {
                 ReportTextView(editor: editor)
                 if editor.text.isEmpty {
-                    Text(editor.listening ? "Vorbește. Textul apare aici." : "Apasă „Dictează” și vorbește. Spune „virgulă”, „punct”, „linie nouă”, „paragraf nou”.")
+                    Text(editor.listening ? (voice.models == nil ? "Te înregistrez. Textul apare imediat ce modelul este încărcat." : "Vorbește. Textul apare aici.") : "Apasă „Dictează” și vorbește. Spune „virgulă”, „punct”, „linie nouă”, „paragraf nou”.")
                         .foregroundStyle(.secondary).padding(.horizontal, 20).padding(.top, 14).allowsHitTesting(false)
                 }
             }
@@ -121,14 +120,9 @@ struct ReportScreen: View {
 
     private func startDictation() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        switch VoiceChoice(rawValue: choice) {
-        case .apple:
-            Task { await editor.start { AppleSpeech(hints: TextEngine.shared.hints) } }
-        case .phone where voice.models != nil:
-            Task { await editor.start { LocalSpeech(models: voice.models!) } }
-        default:
-            choosing = true
-        }
+        if voice.needsDownload { settingUp = true; return }
+        let voice = voice
+        Task { await editor.start { LocalSpeech { try await voice.ready() } } }
     }
 
     private func step(_ f: @escaping (Report, ModelContext) throws -> Void) {

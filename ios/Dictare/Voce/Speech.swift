@@ -19,15 +19,12 @@ protocol SpeechEngine: AnyObject {
 }
 
 enum SpeechProblem: LocalizedError {
-    case noMicrophone, microphoneBusy, noSpeechPermission, unavailable, notReady, interrupted
+    case noMicrophone, microphoneBusy, interrupted
 
     var errorDescription: String? {
         switch self {
         case .noMicrophone: "Aplicația nu are voie să folosească microfonul. Permite accesul din Configurări, Aplicații, Dictare."
         case .microphoneBusy: "Microfonul nu poate fi pornit. Încheie apelul sau înregistrarea din altă aplicație și încearcă din nou."
-        case .noSpeechPermission: "Aplicația nu are voie să folosească recunoașterea vocală. Permite accesul din Configurări, Aplicații, Dictare."
-        case .unavailable: "Recunoașterea vocală Apple în română nu este disponibilă acum. Verifică internetul sau folosește modelul de pe telefon."
-        case .notReady: "Modelul vocal nu este pregătit încă."
         case .interrupted: "Microfonul a fost întrerupt. Apasă „Dictează” ca să continui."
         }
     }

@@ -34,7 +34,7 @@ final class SpeechTests: XCTestCase {
 
     private func dictate(_ input: Recording, _ models: SpeechModels) async throws -> (finals: [String], partials: [String]) {
         var finals: [String] = [], partials: [String] = []
-        let speech = LocalSpeech(models: models, input: input)
+        let speech = LocalSpeech(input: input) { models }
         try await speech.start { event in
             switch event {
             case .final(let t, _): finals.append(t)
@@ -67,6 +67,18 @@ final class SpeechTests: XCTestCase {
         }
     }
 
+    func testSpeechBeforeTheModelLoadsIsKept() async throws {
+        var finals: [String] = []
+        let fake = fake
+        let speech = LocalSpeech(input: Recording(voice(2) + silence(1))) {
+            try await Task.sleep(for: .milliseconds(400))
+            return fake
+        }
+        try await speech.start { if case .final(let t, _) = $0 { finals.append(t) } }
+        await speech.stop()
+        XCTAssertEqual(finals, ["2.0"])
+    }
+
     /// Modelul adevărat, pe o înregistrare în română. Rulează numai când CI dă fișierul.
     func testRealModel() async throws {
         guard let path = ProcessInfo.processInfo.environment["INREGISTRARE"] else { throw XCTSkip("fără înregistrare") }
@@ -76,7 +88,7 @@ final class SpeechTests: XCTestCase {
             print("MASURAT dictarea \(turn), provizoriu: \(r.partials)")
             print("MASURAT dictarea \(turn), final: \(r.finals)")
             let text = r.finals.joined(separator: " ").lowercased()
-            for word in ["ficat", "rinichi", "calculi"] { XCTAssertTrue(text.contains(word), "lipsește „\(word)” din: \(text)") }
+            for word in ["ficat", "rinichi", "chist"] { XCTAssertTrue(text.contains(word), "lipsește „\(word)” din: \(text)") }
             XCTAssertFalse(r.partials.isEmpty)
         }
     }

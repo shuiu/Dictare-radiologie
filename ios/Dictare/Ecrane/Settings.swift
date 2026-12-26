@@ -8,7 +8,7 @@ struct SettingsScreen: View {
     var body: some View {
         NavigationStack {
             Form {
-                VoiceSections()
+                Section("Recunoașterea vocală") { VoiceStatus() }
                 Section {
                     Toggle("Punct automat la pauze", isOn: $autoPunctuation)
                 } footer: { Text("Păstrează punctul pus de recunoaștere la sfârșitul unei fraze. Fără el, punctul apare doar când îl dictezi.") }
@@ -29,55 +29,28 @@ struct SettingsScreen: View {
     }
 }
 
-/// Apare la prima dictare, sau cât timp modelul nu este gata.
+/// Apare la prima pornire și la „Dictează” cât timp modelul nu este descărcat.
 struct VoiceSetup: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(VoiceModel.self) private var voice
 
     var body: some View {
         NavigationStack {
-            Form { VoiceSections() }
-                .navigationTitle("Cum recunoaște vocea").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Gata") { dismiss() } } }
+            Form {
+                Section { VoiceStatus() } footer: {
+                    Text("Recunoașterea în română se face în aplicație, cu un model propriu. Vocea nu pleacă de pe telefon. După descărcare merge și fără internet.")
+                }
+            }
+            .navigationTitle("Modelul vocal").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(voice.models == nil ? "Mai târziu" : "Gata") { dismiss() } } }
         }
     }
 }
 
-private struct VoiceSections: View {
+private struct VoiceStatus: View {
     @Environment(VoiceModel.self) private var voice
-    @AppStorage(VoiceChoice.key) private var choice = ""
 
     var body: some View {
-        Section {
-            option(.phone, "Pe telefon", "Vocea nu pleacă de pe iPhone și merge fără internet după o descărcare de circa 650 MB.")
-            if choice == VoiceChoice.phone.rawValue { status }
-        }
-        Section {
-            option(.apple, "Serviciul Apple", AppleSpeech.worksOffline
-                   ? "Merge imediat. Pe acest telefon, recunoașterea în română se face local."
-                   : "Merge imediat, dar vocea este trimisă la Apple. Nu dicta date care identifică pacientul.")
-        }
-    }
-
-    private func option(_ value: VoiceChoice, _ title: String, _ note: String) -> some View {
-        Button {
-            choice = value.rawValue
-            if value == .phone, VoiceModel.isDownloaded { voice.prepare() }
-        } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.headline)
-                    Text(note).font(.subheadline).foregroundStyle(.secondary)
-                }
-                Spacer()
-                if choice == value.rawValue { Image(systemName: "checkmark").foregroundStyle(.tint).fontWeight(.semibold) }
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(choice == value.rawValue ? .isSelected : [])
-    }
-
-    @ViewBuilder private var status: some View {
         switch voice.state {
         case .missing:
             Button("Descarcă modelul (650 MB)") { voice.prepare() }

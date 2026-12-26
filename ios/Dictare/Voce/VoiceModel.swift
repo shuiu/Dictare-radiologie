@@ -13,13 +13,14 @@ final class VoiceModel {
     private(set) var models: SpeechModels?
     private var task: Task<Void, Never>?
 
+    var needsDownload: Bool { models == nil && !Self.isDownloaded }
+
     static var isDownloaded: Bool {
         AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory(for: .ultra), version: .ultra)
     }
 
-    func prepareIfDownloaded() async {
-        guard UserDefaults.standard.string(forKey: VoiceChoice.key) != VoiceChoice.apple.rawValue, Self.isDownloaded else { return }
-        prepare()
+    func prepareIfDownloaded() {
+        if Self.isDownloaded { prepare() }
     }
 
     func prepare() {
@@ -36,6 +37,19 @@ final class VoiceModel {
             }
             task = nil
         }
+    }
+
+    /// Așteaptă modelul, dacă tocmai se încarcă.
+    func ready() async throws -> SpeechModels {
+        prepare()
+        await task?.value
+        if let models { return models }
+        throw Failure(message: { if case .failed(let m) = state { m } else { "Modelul vocal nu este pregătit." } }())
+    }
+
+    private struct Failure: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
     }
 
     private func show(_ progress: DownloadProgress) {
@@ -88,9 +102,4 @@ final class VoiceModel {
             .map { $0.text.trimmingCharacters(in: .whitespaces.union(.punctuationCharacters)) }
             .filter { $0.count > 2 }
     }
-}
-
-enum VoiceChoice: String {
-    case phone, apple
-    static let key = "recunoastere"
 }

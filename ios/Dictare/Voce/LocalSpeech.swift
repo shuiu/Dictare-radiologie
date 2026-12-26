@@ -17,11 +17,12 @@ struct SpeechModels: Sendable {
 @MainActor
 final class LocalSpeech: SpeechEngine {
     private let input: AudioInput
-    private let models: SpeechModels
+    private let models: @Sendable () async throws -> SpeechModels
     private var audio: AsyncStream<[Float]>.Continuation?
     private var worker: Task<Void, Never>?
 
-    init(models: SpeechModels, input: AudioInput = Microphone()) {
+    /// Înregistrarea pornește imediat; dacă modelul încă se încarcă, sunetul așteaptă și se scrie după aceea.
+    init(input: AudioInput = Microphone(), models: @escaping @Sendable () async throws -> SpeechModels) {
         self.models = models
         self.input = input
     }
@@ -34,8 +35,8 @@ final class LocalSpeech: SpeechEngine {
         })
         let models = models
         worker = Task.detached(priority: .userInitiated) {
-            var segmenter = Segmenter(models: models) { event in await onEvent(event) }
             do {
+                var segmenter = Segmenter(models: try await models()) { event in await onEvent(event) }
                 for await samples in stream { try await segmenter.add(samples) }
                 try await segmenter.finish()
             } catch {
