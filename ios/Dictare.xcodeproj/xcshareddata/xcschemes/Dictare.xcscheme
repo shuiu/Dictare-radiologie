@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "5FB2544718010E8A15F9CEBB"
+               BlueprintIdentifier = "42621C25C501BFF6864293E8"
                BuildableName = "Dictare.app"
                BlueprintName = "Dictare"
                ReferencedContainer = "container:Dictare.xcodeproj">
@@ -28,7 +28,7 @@
             buildForAnalyzing = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "C2FC5F1C2EA399A046D0CB54"
+               BlueprintIdentifier = "137840C46318D216AD8270A5"
                BuildableName = "Teste.xctest"
                BlueprintName = "Teste"
                ReferencedContainer = "container:Dictare.xcodeproj">
@@ -46,7 +46,7 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "C2FC5F1C2EA399A046D0CB54"
+               BlueprintIdentifier = "137840C46318D216AD8270A5"
                BuildableName = "Teste.xctest"
                BlueprintName = "Teste"
                ReferencedContainer = "container:Dictare.xcodeproj">
@@ -56,7 +56,7 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "4E62CB199679D61A6F27FEC1"
+               BlueprintIdentifier = "E9875397AE592A1AD425D060"
                BuildableName = "TesteUI.xctest"
                BlueprintName = "TesteUI"
                ReferencedContainer = "container:Dictare.xcodeproj">

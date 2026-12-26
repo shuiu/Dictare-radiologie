@@ -17,7 +17,7 @@ struct DictareApp: App {
                 ReportList()
                     .modelContainer(container)
                     .environment(voice)
-                    .tint(.accent)
+                    .tint(Color.accent)
                     .task { voice.prepareIfDownloaded() }
             case .failure(let error):
                 // Nu ștergem niciodată baza de date ca să „reparăm” pornirea.

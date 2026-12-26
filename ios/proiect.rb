@@ -37,7 +37,7 @@ file.product_ref = product
 app.frameworks_build_phase.files << file
 
 common = { 'SWIFT_VERSION' => '5.0', 'CODE_SIGN_STYLE' => 'Automatic', 'GENERATE_INFOPLIST_FILE' => 'YES',
-           'MARKETING_VERSION' => '1.0', 'CURRENT_PROJECT_VERSION' => '1' }
+           'ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS' => 'NO', 'MARKETING_VERSION' => '1.0', 'CURRENT_PROJECT_VERSION' => '1' }
 settings = {
   app => { 'PRODUCT_BUNDLE_IDENTIFIER' => 'ro.dictare.radiologie', 'TARGETED_DEVICE_FAMILY' => '1,2',
            'ASSETCATALOG_COMPILER_APPICON_NAME' => 'AppIcon', 'ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME' => 'Accent',

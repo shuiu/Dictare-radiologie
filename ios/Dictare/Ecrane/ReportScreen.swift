@@ -113,7 +113,7 @@ struct ReportScreen: View {
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent).controlSize(.large)
-        .tint(editor.listening ? .red : .accent)
+        .tint(editor.listening ? Color.red : Color.accent)
         .disabled(editor.working)
         .accessibilityIdentifier("dicteaza")
     }
