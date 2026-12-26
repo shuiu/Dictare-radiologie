@@ -2,8 +2,8 @@
 
 Dictare în limba română pentru rapoarte de radiologie: textul apare în timp ce vorbești, îl verifici și îl editezi, apoi îl blochezi ca versiune finală.
 
-- Pagina este un singur fișier, `index.html`. Pe iPhone se deschide în Safari, nu de pe ecranul principal.
-- Vocea este transcrisă de serviciul browserului (Apple în Safari, Google în Chrome). Rapoartele rămân numai în browserul tău.
+- Pagina este un singur fișier, `index.html`. Pe iPhone se dictează cu microfonul tastaturii, din cauza unui defect din Safari (WebKit 321436).
+- Vocea este transcrisă de serviciul browserului (Google în Chrome) sau de tastatura iPhone-ului (Apple). Rapoartele rămân numai în browserul tău.
 - Variantă de probă: nu introduce date reale de pacient.
 
 ## Licențe

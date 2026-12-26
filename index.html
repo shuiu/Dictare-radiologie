@@ -309,9 +309,9 @@ dialog textarea{width:100%;border:1px solid var(--line);border-radius:6px;paddin
   const WORD = /[\p{L}\d]+(?:-[\p{L}\d]+)*/gu;
 
   // Întoarce textul corectat, corecturile făcute și cuvintele care nu există în dicționar.
-  function correct(text) {
+  function correct(text, keep) {
     text = cedilla(text);
-    const tok = [...text.matchAll(WORD)].map(m => ({ w: m[0], s: m.index, e: m.index + m[0].length, ok: known(m[0]) }));
+    const tok = [...text.matchAll(WORD)].map(m => ({ w: m[0], s: m.index, e: m.index + m[0].length, ok: known(m[0]) || !!keep?.has(low(m[0])) }));
     const fixes = [], unknown = [];
     let out = '', at = 0, i = 0;
     while (i < tok.length) {
@@ -403,12 +403,12 @@ dialog textarea{width:100%;border:1px solid var(--line);border-radius:6px;paddin
 
   // autoPunctuation: păstrează punctul pus de motor la sfârșitul fragmentului.
   // Altfel, pauza din vorbire nu înseamnă sfârșit de propoziție: punctul rămâne doar dacă a fost dictat.
-  function process(raw, autoPunctuation) {
+  function process(raw, autoPunctuation, keep) {
     // O comandă spusă singură, între pauze, este ușor de recunoscut chiar dacă a fost auzită aproximativ.
     const alone = low(raw).replace(/[^\p{L}\d]/gu, '');
     for (const [say, sign] of [['linienouă', '\n'], ['linie9', '\n'], ['rândnou', '\n'], ['paragrafnou', '\n\n']])
       if (alone.length > 4 && distance(alone, say, 2.1) <= (say.length > 8 ? 2.1 : 2)) return { text: sign, fixes: [], unknown: [] };
-    const c = correct(raw);
+    const c = correct(raw, keep);
     let t = format(c.text);
     const dictated = re(`${L}(?:punct|paragraf nou|linie nouă)${R}[\\s.,]*$`).test(cedilla(raw));
     if (!dictated && !autoPunctuation) t = t.replace(/\.$/, '');
@@ -631,8 +631,8 @@ class ServerSpeech {
   }
 }
 
-// Recunoașterea vocală a browserului. Safari de pe iPhone o oprește sau o lasă să tacă după o pauză,
-// așa că sesiunile se schimbă din mers, iar textul deja primit se păstrează la fiecare schimbare.
+// Recunoașterea vocală a browserului (Chrome, Edge, Safari pe Mac). Se poate opri singură după o pauză,
+// așa că repornește din mers, iar textul deja primit se păstrează. Pe iPhone nu se folosește, vezi KEYS în app.js.
 class BrowserSpeech {
   static get available() { return !!(self.SpeechRecognition || self.webkitSpeechRecognition); }
   static worked = false; // a venit cel puțin un cuvânt de la deschiderea paginii
@@ -720,16 +720,8 @@ class BrowserSpeech {
   }
   check() {
     if (!this.active) return;
-    const now = Date.now(), quiet = now - this.last, s = this.s;
+    const quiet = Date.now() - this.last;
     if (!BrowserSpeech.worked && quiet > 15000) { this.active = false; return this.on.fail('Browserul nu a trimis niciun cuvânt în 15 secunde.'); }
-    if (!IOS || !s) return;
-    // sesiune care nu mai pornește, sau care tace după ce a dat text: Safari o poate lăsa blocată fără să anunțe
-    const stuck = !s.up ? now - s.born > 4000 : (s.got && quiet > 4000) || now - Math.max(s.born, this.last) > 15000;
-    if (!stuck) return;
-    BrowserSpeech.note('schimb sesiunea');
-    this.keep(s); this.drop();
-    if (this.tries >= 4) { this.active = false; return this.on.fail('Dictarea s-a oprit.'); }
-    this.again(250);
   }
   async stop() {
     this.active = false;
@@ -738,7 +730,6 @@ class BrowserSpeech {
     if (!s) return;
     await Promise.race([new Promise(r => { this.finished = r; try { s.r.stop(); } catch { r(); } }), new Promise(r => setTimeout(r, 2500))]);
     if (this.s) { this.keep(this.s); this.drop(); }
-    await new Promise(r => setTimeout(r, IOS ? 250 : 0)); // Safari eliberează microfonul puțin mai târziu
   }
 }
 </script>
@@ -751,8 +742,9 @@ const LOCAL = PLACE === 'calculator';
 // În aplicația Claude de pe iPhone paginile nu primesc microfonul, iar Safari nu îl dă sigur unei pagini încadrate.
 // Microfonul tastaturii merge în ambele, deci pe iPhone varianta din link scrie prin el.
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
-// La o adresă proprie, Safari are recunoaștere vocală; pe ecranul principal al iPhone-ului nu.
-let KEYS = !LOCAL && IOS && (PLACE === 'link' || !!navigator.standalone || !BrowserSpeech.available);
+// Pe iOS recunoașterea vocală a paginii aude numai prima sesiune, apoi rămâne surdă până la închiderea Safari
+// (WebKit 321436, nerezolvat). De aceea varianta din browser scrie pe iPhone mereu prin tastatură.
+let KEYS = !LOCAL && IOS;
 const SYSTEM = IOS ? 'Atinge textul, apoi microfonul de pe tastatură.' : /Mac/.test(navigator.platform)
   ? 'Folosește dictarea Mac-ului: clic în text, apoi apasă tasta cu microfon sau de două ori Fn (se activează din Configurări sistem, Tastatură, Dictare).'
   : 'Folosește dictarea din Windows: clic în text, apoi Windows + H.';
@@ -899,7 +891,7 @@ function review() {
   if (doubt.length) { title('doubt', 'Cuvinte nesigure'); for (const { f, n } of doubt) row(f, n, f.suggest ? `Poate ai spus „${f.suggest}”.` : 'Recunoaștere nesigură sau cuvânt necunoscut.',
     [...(f.suggest ? [[`Pune „${f.suggest}”`, () => swap(f, /^\p{Lu}/u.test(f.t) ? f.suggest[0].toUpperCase() + f.suggest.slice(1) : f.suggest)]] : []), ['E corect', () => accept(f)]]); }
   if (fixed.length) { title('fixed', 'Corectate automat'); for (const { f, n } of fixed) row(f, n, `S-a auzit „${f.heard}”.`,
-    [['E corect', () => accept(f)], ['Pune ce s-a auzit', () => swap(f, f.heard)]]); }
+    [['E corect', () => accept(f)], ['Pune ce s-a auzit', () => { rep.marks.ok = [...new Set([...rep.marks.ok, ...f.heard.toLowerCase().split(/\s+/)])]; swap(f, f.heard); }]]); }
   for (const k of ['side', 'num', 'neg']) {
     const all = fs.filter(f => f.kind === k);
     if (!all.length) continue;
@@ -1013,7 +1005,7 @@ function noVoice(m) {
   if (LOCAL) return notice(m);
   const retry = ['Încearcă din nou', () => { KEYS = false; notice(''); startDictation(); }];
   if (BrowserSpeech.worked) return notice(m + ' Textul de până acum este păstrat.', { actions: [retry] });
-  KEYS = true; notice(m + ' ' + SYSTEM, { actions: BrowserSpeech.available && PLACE !== 'link' ? [retry] : [] });
+  KEYS = true; notice(m + ' ' + SYSTEM, { actions: BrowserSpeech.available && PLACE !== 'link' && !IOS ? [retry] : [] });
 }
 let stopping = null;
 function stopDictation() {
@@ -1028,19 +1020,24 @@ function stopDictation() {
 }
 function keyboard() {
   if (document.activeElement === text) return text.blur();
-  notice('');
+  notice(IOS ? 'Apasă microfonul din colțul de jos al tastaturii și vorbește. După o pauză lungă îl poți apăsa din nou.' : SYSTEM, { info: true });
   text.focus(); // direct din atingere, altfel iPhone-ul nu deschide tastatura
   if (!text.value) return;
   text.setSelectionRange(text.value.length, text.value.length);
 }
 const toggle = () => KEYS ? keyboard() : rec ? stopDictation() : startDictation();
-for (const e of ['focus', 'blur']) text.addEventListener(e, () => { if (KEYS) setTimeout(render); });
-// Textul venit de la tastatură trece prin aceleași corecturi abia la verificare, ca să nu întrerupă dictarea iPhone-ului.
+text.addEventListener('focus', () => { if (KEYS) setTimeout(render); });
+text.addEventListener('blur', () => {
+  if (!KEYS) return;
+  if (rep.status === 'draft' && text.value.trim()) { tidyTyped(); touch(); }
+  setTimeout(render);
+});
+// Textul venit de la tastatură trece prin aceleași corecturi când se închide tastatura, ca să nu întrerupă dictarea iPhone-ului.
 function tidyTyped() {
-  const before = text.value, marks = structuredClone(rep.marks);
+  const before = text.value, marks = structuredClone(rep.marks), keep = new Set(rep.marks.ok);
   const out = before.split('\n').map(line => {
     if (!line.trim()) return line;
-    const r = Text.process(line, true);
+    const r = Text.process(line, true, keep);
     rep.marks.unsure = [...new Set([...rep.marks.unsure, ...r.unknown])];
     rep.marks.fixes = [...rep.marks.fixes.filter(f => !r.fixes.some(x => x.to.toLowerCase() === f.to.toLowerCase())), ...r.fixes];
     return r.text;
@@ -1109,9 +1106,8 @@ $('termsBtn').onclick = async () => {
     try { await store.saveTerms($('terms').value); applyTerms($('terms').value); render(); } catch (e) { notice(e.message); }
   }, { once: true });
 };
-$('phoneBtn').hidden = !ONPC; $('trial').hidden = LOCAL; $('tech').hidden = LOCAL;
+$('phoneBtn').hidden = !ONPC; $('trial').hidden = LOCAL; $('tech').hidden = LOCAL || KEYS;
 $('tech').ontoggle = () => { $('log').textContent = BrowserSpeech.log.join('\n') || 'Încă nu ai dictat nimic.'; };
-if (IOS && PLACE === 'gazduit' && !KEYS) $('trial').textContent = 'Variantă de probă. Vocea este transcrisă de Apple, iar rapoartele rămân numai în acest browser și pot fi șterse. Nu introduce date reale de pacient. Deschide pagina în Safari, nu de pe ecranul principal.';
 if (KEYS) {
   $('trial').textContent = 'Variantă de probă. Vocea este transcrisă de tastatura iPhone-ului, iar rapoartele rămân numai pe acest telefon și pot fi șterse de sistem. Nu introduce date reale de pacient.';
   text.placeholder = 'Apasă Dictează, apoi microfonul din colțul de jos al tastaturii, și vorbește. Textul apare aici pe măsură ce vorbești.\n\nPentru română, alege întâi tastatura Română cu tasta glob. Dacă lipsește: Configurări, General, Tastatură.';
