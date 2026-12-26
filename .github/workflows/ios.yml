@@ -15,9 +15,9 @@ defaults:
   run:
     working-directory: ios
 jobs:
-  teste:
+  aplicatie:
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Alege simulatorul
@@ -38,6 +38,14 @@ jobs:
       - name: Capturi
         if: always()
         run: xcrun xcresulttool export attachments --path rezultat.xcresult --output-path capturi || true
+      - name: Capturi micșorate în jurnal
+        if: always()
+        run: |
+          for f in capturi/*.png; do
+            [ -f "$f" ] || continue
+            sips -Z 900 -s format jpeg -s formatOptions 50 "$f" --out /tmp/c.jpg > /dev/null
+            echo "CAPTURA $(basename "$f") $(base64 -i /tmp/c.jpg)"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: capturi, path: ios/capturi, if-no-files-found: ignore }
@@ -48,15 +56,11 @@ jobs:
           say -v '?' | grep ro_RO
           say -v Ioana -o /tmp/dictare.wav --data-format=LEF32@16000 "Ficat de dimensiuni normale, fără leziuni focale. [[slnc 1500]] Colecist fără calculi. [[slnc 1500]] Rinichi drept cu un chist de doisprezece milimetri."
           TEST_RUNNER_INREGISTRARE=/tmp/dictare.wav xcodebuild test-without-building -parallel-testing-enabled NO -project Dictare.xcodeproj -scheme Dictare -destination "id=$SIM" -derivedDataPath build -only-testing:Teste/SpeechTests/testRealModel 2>&1 | tee model.log | grep -E "error:|Test Case|MASURAT|Executed|\*\*" || { tail -60 model.log; exit 1; }
-  iphone:
-    runs-on: macos-26
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
       - name: Compilează pentru iPhone, fără semnătură
+        if: ${{ !cancelled() }}
         run: |
           set -o pipefail
-          xcodebuild build -project Dictare.xcodeproj -scheme Dictare -configuration Release -destination "generic/platform=iOS" -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E "error:|BUILD" || { tail -40 build.log; exit 1; }
-          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/Dictare.app Payload/ && zip -qr Dictare.ipa Payload && ls -lh Dictare.ipa
+          xcodebuild build -project Dictare.xcodeproj -scheme Dictare -configuration Release -destination "generic/platform=iOS" -derivedDataPath build-iphone CODE_SIGNING_ALLOWED=NO 2>&1 | tee iphone.log | grep -E "error:|BUILD" || { tail -40 iphone.log; exit 1; }
+          mkdir Payload && cp -R build-iphone/Build/Products/Release-iphoneos/Dictare.app Payload/ && zip -qr Dictare.ipa Payload && ls -lh Dictare.ipa
       - uses: actions/upload-artifact@v4
         with: { name: Dictare-nesemnat, path: ios/Dictare.ipa }
