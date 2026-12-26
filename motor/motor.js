@@ -1,6 +1,6 @@
 // Fir separat: descarcă modelul o singură dată, îl ține în memoria browserului și transcrie. Sunetul nu pleacă de pe dispozitiv.
 'use strict';
-importScripts('ort.wasm.min.js', 'nucleu.js?v=b23e8ee3');
+importScripts('ort.wasm.min.js', 'nucleu.js?v=7698b820');
 const say = (type, m = {}) => postMessage({ type, ...m });
 let rec = null, loading = null, d = null, no = 0;
 

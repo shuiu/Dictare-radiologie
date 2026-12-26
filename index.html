@@ -641,7 +641,7 @@ class LocalSpeech {
   static set(state, more = {}) { if (state !== LocalSpeech.state) LocalSpeech.note('model: ' + state); LocalSpeech.state = state; LocalSpeech.onstate(state, more); }
   static open() {
     if (typeof WebAssembly === 'undefined' || typeof AudioWorkletNode === 'undefined') return LocalSpeech.set('error', { error: 'Browserul acesta este prea vechi pentru recunoașterea locală. Actualizează iOS.', final: true });
-    const w = LocalSpeech.w = new Worker('motor/motor.js?v=b23e8ee3');
+    const w = LocalSpeech.w = new Worker('motor/motor.js?v=7698b820');
     w.onerror = e => { LocalSpeech.note('motor: ' + e.message); LocalSpeech.set('error', { error: 'Motorul de recunoaștere nu a pornit. ' + (e.message || '') }); LocalSpeech.now?.lost(); };
     w.onmessage = ({ data: m }) => {
       const now = LocalSpeech.now;
@@ -668,7 +668,7 @@ class LocalSpeech {
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
     } catch (e) { this.release(); throw new Error(e.name === 'NotAllowedError' ? 'Pagina nu are voie la microfon. În Safari, apasă butonul din stânga adresei, alege setările site-ului și permite microfonul, apoi apasă din nou Dictează.' : MIC_ERRORS[e.name] || 'Microfonul nu a pornit: ' + e.message); }
     try {
-      await this.ctx.audioWorklet.addModule('motor/captare.js?v=b23e8ee3');
+      await this.ctx.audioWorklet.addModule('motor/captare.js?v=7698b820');
       await Promise.race([up, new Promise(r => setTimeout(r, 2000))]);
       if (this.ctx.state !== 'running') await Promise.race([this.ctx.resume(), new Promise(r => setTimeout(r, 1000))]);
       LocalSpeech.now = this;

@@ -70,13 +70,11 @@ function features(x) {
 // ---------- decodare TDT: la fiecare pas modelul alege o bucată de cuvânt și câte cadre sare ----------
 class Recognizer {
   constructor(ort, m, tokens) { Object.assign(this, { ort, ...m, tokens }); } // m: enc, pred, joint, vad
-  async decode(x, context) {
-    const pad = Math.round(RATE / 3), c = context?.length || 0, all = new Float32Array(c + x.length + 2 * pad);
-    if (c) all.set(context, pad); all.set(x, pad + c);
+  async decode(x) {
+    const pad = Math.round(RATE / 3), all = new Float32Array(x.length + 2 * pad); all.set(x, pad);
     const { Tensor } = this.ort, { data, T } = features(all), V = this.tokens.length;
     const f32 = (a, d) => new Tensor('float32', a, d);
     const e = (await this.enc.run({ audio_signal: f32(data, [1, MELS, T]) })).enc, E = e.data, n = e.dims[1], D = e.dims[2];
-    const from = c ? Math.round(((pad + c) / RATE - 0.15) / 0.08) : 0;
     const step = async (k, h, c0) => this.pred.run({ token: new Tensor('int64', BigInt64Array.of(BigInt(k)), [1, 1]), h, c: c0 });
     let s = await this.begin(step, f32, V), here = 0; const ws = [];
     for (let t = 0; t < n;) {
@@ -84,11 +82,9 @@ class Recognizer {
       let k = 0, d = 0; for (let v = 1; v <= V; v++) if (l[v] > l[k]) k = v;
       for (let v = 1; v < l.length - V - 1; v++) if (l[V + 1 + v] > l[V + 1 + d]) d = v;
       if (k !== V) {
-        if (t >= from) {
-          let z = 0; for (let v = 0; v <= V; v++) z += Math.exp(l[v] - l[k]);
-          const tok = this.tokens[k], p = -Math.log(z);
-          if (tok[0] === '▁' || !ws.length) ws.push({ w: tok.replace('▁', ''), p }); else { const w = ws.at(-1); w.w += tok; w.p = Math.min(w.p, p); }
-        }
+        let z = 0; for (let v = 0; v <= V; v++) z += Math.exp(l[v] - l[k]);
+        const tok = this.tokens[k], p = -Math.log(z);
+        if (tok[0] === '▁' || !ws.length) ws.push({ w: tok.replace('▁', ''), p }); else { const w = ws.at(-1); w.w += tok; w.p = Math.min(w.p, p); }
         s = await step(k, s.h1, s.c1); here++;
       }
       if (!d && (k === V || here >= 10)) d = 1;
@@ -104,7 +100,7 @@ class Recognizer {
 // ---------- o dictare: taie vocea la pauze, redă provizoriu fragmentul curent și definitiv pe cele încheiate ----------
 class Dictation {
   constructor(rec, from, on) {
-    Object.assign(this, { rec, on, buf: new Float32Array(0), rest: new Float32Array(0), speech: false, quiet: 0, loud: 0, decoded: 0, segment: 0, jobs: [], context: null, cost: 0 });
+    Object.assign(this, { rec, on, buf: new Float32Array(0), rest: new Float32Array(0), speech: false, quiet: 0, loud: 0, decoded: 0, segment: 0, jobs: [], cost: 0 });
     this.res = new Resampler(from); this.inbox = []; this.state = null; this.stopped = false;
     this.idle = new Promise(r => { this.finish = r; });
   }
@@ -119,8 +115,7 @@ class Dictation {
         this.speech = false; this.buf = new Float32Array(0);
       }
       if (this.jobs.length) {
-        const job = this.jobs.shift(), r = await this.rec.decode(job, job.length < 5 * RATE ? this.context : null);
-        this.context = job.slice(-6 * RATE);
+        const job = this.jobs.shift(), r = await this.rec.decode(job);
         this.on.final(r.text, r.unsure);
         continue;
       }
@@ -128,7 +123,7 @@ class Dictation {
       // sunet nou destul și pentru ritmul pe care îl duce telefonul
       if (this.speech && this.buf.length - this.decoded >= RATE * Math.max(0.5, 1.3 * this.cost)) {
         const seg = this.segment, t = Date.now(); this.decoded = this.buf.length;
-        const r = await this.rec.decode(this.buf.slice(), this.buf.length < 5 * RATE ? this.context : null);
+        const r = await this.rec.decode(this.buf.slice());
         this.cost = (Date.now() - t) / 1000;
         if (seg === this.segment) this.on.partial(r.text, this.cost, this.decoded / RATE);
         continue;
