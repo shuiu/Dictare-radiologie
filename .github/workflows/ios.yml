@@ -29,6 +29,7 @@ jobs:
           xcrun simctl boot "$id"
           xcrun simctl bootstatus "$id" # altfel testele de ecran încep pe un simulator încă ocupat
       - name: Compilează
+        id: compilare
         run: |
           set -o pipefail
           xcodebuild build-for-testing -project Dictare.xcodeproj -scheme Dictare -destination "id=$SIM" -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E "error:|warning: .*ios/Dictare|BUILD" || { grep -A5 "error:" build.log; exit 1; }
@@ -51,7 +52,7 @@ jobs:
         if: always()
         with: { name: capturi, path: ios/capturi, if-no-files-found: ignore }
       - name: Dictare cu modelul adevărat
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.compilare.outcome == 'success' }}
         run: |
           set -o pipefail
           say -v '?' | grep ro_RO

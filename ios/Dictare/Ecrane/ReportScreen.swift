@@ -147,10 +147,12 @@ struct ProblemRow: View {
 private struct LevelBars: View {
     let level: Float
 
+    private func barHeight(_ weight: CGFloat) -> CGFloat { 5 + 15 * CGFloat(level).squareRoot() * weight }
+
     var body: some View {
         HStack(spacing: 3) {
-            ForEach([0.5, 1, 0.7], id: \.self) { weight in
-                Capsule().frame(width: 3, height: 5 + 15 * CGFloat(level.squareRoot()) * weight)
+            ForEach([0.5, 1, 0.7] as [CGFloat], id: \.self) { (weight: CGFloat) in
+                Capsule().frame(width: 3, height: barHeight(weight))
             }
         }
         .frame(height: 20)

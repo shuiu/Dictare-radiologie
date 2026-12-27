@@ -27,10 +27,10 @@ final class ReportEditor {
 
     private struct Phrase { var before: String; var after: String; var marks: Marks; var anchor: Int }
 
-    init(report: Report, context: ModelContext, engine: TextEngine = .shared) {
+    init(report: Report, context: ModelContext, engine: TextEngine? = nil) {
         self.report = report
         self.context = context
-        self.engine = engine
+        self.engine = engine ?? .shared
         text = report.text
         marks = report.marks
         selection = NSRange(location: report.text.length, length: 0)
