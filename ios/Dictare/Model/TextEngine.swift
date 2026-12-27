@@ -41,7 +41,13 @@ final class TextEngine {
               terms: list => Text.setTerms(list),
               parse: s => Text.parseTerms(s),
               partial: s => Text.format(s).replace(/\\.$/, ''),
-              process: (s, auto, keep) => Text.process(s, auto, new Set(keep)),
+              // Parakeet Ultra scrie des „rinic” în loc de „rinichi”; prea scurt pentru corectorul din text.js.
+              process: (s, auto, keep) => {
+                const heard = keep.includes('rinic') ? [] : s.match(/(?<!\\p{L})rinic(?!\\p{L})/giu) || [];
+                const r = Text.process(heard.length ? s.replace(/(?<!\\p{L})(r)inic(?!\\p{L})/giu, '$1inichi') : s, auto, new Set(keep));
+                if (heard.length) r.fixes.push({ heard: heard[0], to: 'rinichi' });
+                return r;
+              },
               join: (a, p, b) => Text.join(a, p, b),
               scan: (t, words, fixes) => Text.scan(t, words, fixes),
             };

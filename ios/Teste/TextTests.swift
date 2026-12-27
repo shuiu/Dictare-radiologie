@@ -23,6 +23,13 @@ final class TextTests: XCTestCase {
         for s in ["rinichi stâng", "rinichi drept", "fără adenopatii", "structură neomogenă"] { XCTAssertEqual(text(s), s) }
     }
 
+    func testKidneyIsCorrectedAndShown() {
+        let r = engine.process("Rinic drept normal", autoPunctuation: false)
+        XCTAssertEqual(r.text, "Rinichi drept normal")
+        XCTAssertEqual(r.fixes, [Fix(heard: "Rinic", to: "rinichi")])
+        XCTAssertEqual(engine.process("rinic drept", autoPunctuation: false, keep: ["rinic"]).text, "rinic drept")
+    }
+
     func testFlagsUseTextPositions() {
         let body = "🫁 Nodul stâng de 12 mm, fără adenopatii"
         let flags = engine.flags(in: body, marks: Marks())

@@ -71,6 +71,7 @@
 
   // litiazic / alitiazic, omogen / neomogen: o corectură nu adaugă și nu scoate o negație
   function flipsNegation(heard, term) {
+    if (/alitia/.test(heard) !== /alitia/.test(term)) return true; // și în cuvinte lipite: „colecistalitiazic”
     const real = w => termWords.has(w) || inDictionary(w);
     for (const p of ['ne', 'an', 'a']) {
       if (term.startsWith(p) && !heard.startsWith(p) && real(term.slice(p.length))) return true;

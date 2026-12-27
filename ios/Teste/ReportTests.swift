@@ -48,6 +48,7 @@ final class ReportTests: XCTestCase {
         XCTAssertEqual(saved.status, .published)
         XCTAssertEqual(saved.versions.first?.text, "Ficat normal.")
         XCTAssertEqual(saved.marks.unsure, ["ficat"])
+        XCTAssertEqual(saved.modified.timeIntervalSinceNow, 0, accuracy: 60)
     }
 
     func testLiveTextIsRewrittenThenSettles() {
@@ -74,7 +75,7 @@ final class ReportTests: XCTestCase {
         e.handle(.partial("splina"))
         XCTAssertFalse(e.allowEdit(in: NSRange(location: 15, length: 1), with: "x"), "fragmentul provizoriu nu se editează")
         XCTAssertTrue(e.allowEdit(in: NSRange(location: 0, length: 5), with: "Pancreas"))
-        e.typed("Pancreas" + (e.text as NSString).substring(from: 5))
+        e.typed("Pancreas" + (e.text as NSString).substring(from: 5), selection: NSRange(location: 8, length: 0))
         e.handle(.final("splina omogenă", unsure: []))
         XCTAssertEqual(e.text, "Pancreas normal. Splina omogenă")
     }

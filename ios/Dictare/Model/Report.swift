@@ -46,7 +46,7 @@ final class Report {
     var statusRaw: String
     var marksData: Data
     var created: Date
-    var updated: Date
+    var modified: Date // nu „updated”: Core Data îl citește drept isUpdated
     @Relationship(deleteRule: .cascade, inverse: \ReportVersion.report) var versions: [ReportVersion]
 
     init() {
@@ -57,7 +57,7 @@ final class Report {
         statusRaw = ReportStatus.draft.rawValue
         marksData = Data()
         created = .now
-        updated = .now
+        modified = .now
         versions = []
     }
 
@@ -153,7 +153,7 @@ enum ReportStore {
 
     private static func move(_ report: Report, to status: ReportStatus, in context: ModelContext) throws {
         report.statusRaw = status.rawValue
-        report.updated = .now
+        report.modified = .now
         do { try context.save() } catch {
             context.rollback()
             throw error

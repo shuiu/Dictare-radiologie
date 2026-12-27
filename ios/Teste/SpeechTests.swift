@@ -87,7 +87,9 @@ final class SpeechTests: XCTestCase {
             let r = try await dictate(Recording(file: URL(filePath: path)), models)
             print("MASURAT dictarea \(turn), provizoriu: \(r.partials)")
             print("MASURAT dictarea \(turn), final: \(r.finals)")
-            let text = r.finals.joined(separator: " ").lowercased()
+            // Cum ajunge textul în raport, după corectorul de termeni.
+            let text = r.finals.map { TextEngine.shared.process($0, autoPunctuation: true).text }.joined(separator: " ").lowercased()
+            print("MASURAT dictarea \(turn), în raport: \(text)")
             for word in ["ficat", "rinichi", "chist"] { XCTAssertTrue(text.contains(word), "lipsește „\(word)” din: \(text)") }
             XCTAssertFalse(r.partials.isEmpty)
         }

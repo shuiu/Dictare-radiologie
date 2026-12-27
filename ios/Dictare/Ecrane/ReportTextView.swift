@@ -59,7 +59,7 @@ struct ReportTextView: UIViewRepresentable {
         func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
             editor.allowEdit(in: range, with: text)
         }
-        func textViewDidChange(_ view: UITextView) { if !updating { editor.typed(view.text) } }
+        func textViewDidChange(_ view: UITextView) { if !updating { editor.typed(view.text, selection: view.selectedRange) } }
         func textViewDidChangeSelection(_ view: UITextView) {
             if !updating, view.text == editor.text { editor.selection = view.selectedRange }
         }

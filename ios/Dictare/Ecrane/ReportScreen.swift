@@ -119,13 +119,18 @@ struct ReportScreen: View {
     }
 
     private func startDictation() {
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        hideKeyboard()
         if voice.needsDownload { settingUp = true; return }
         let voice = voice
         Task { await editor.start { LocalSpeech { try await voice.ready() } } }
     }
 
+    private func hideKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
     private func step(_ f: @escaping (Report, ModelContext) throws -> Void) {
+        hideKeyboard()
         Task { await editor.perform(f) }
     }
 }

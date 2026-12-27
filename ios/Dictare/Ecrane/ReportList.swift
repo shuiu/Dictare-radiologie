@@ -3,7 +3,7 @@ import SwiftUI
 
 struct ReportList: View {
     @Environment(\.modelContext) private var context
-    @Query(sort: \Report.updated, order: .reverse) private var reports: [Report]
+    @Query(sort: \Report.modified, order: .reverse) private var reports: [Report]
     @AppStorage("modelOferit") private var offered = false
     @State private var search = ""
     @State private var path: [Report] = []
@@ -85,7 +85,7 @@ private struct ReportRow: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(report.title).font(.headline).lineLimit(1)
             if !report.exam.trimmed.isEmpty, report.exam != report.title { Text(report.exam).font(.subheadline).lineLimit(1) }
-            Text("\(report.status.title), \(report.updated.formatted(date: .abbreviated, time: .shortened))")
+            Text("\(report.status.title), \(report.modified.formatted(date: .abbreviated, time: .shortened))")
                 .font(.footnote).foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)

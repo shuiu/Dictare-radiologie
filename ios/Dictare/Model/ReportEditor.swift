@@ -148,7 +148,8 @@ final class ReportEditor {
         return true
     }
 
-    func typed(_ new: String) {
+    func typed(_ new: String, selection now: NSRange) {
+        selection = now
         guard new != text else { return }
         text = new
         // Unele modificări ale sistemului nu trec prin allowEdit.
@@ -216,7 +217,7 @@ final class ReportEditor {
         guard !report.isDeleted, report.modelContext != nil else { return true }
         if report.status != .published {
             let body = settled
-            if report.text != body { report.text = body; report.updated = .now }
+            if report.text != body { report.text = body; report.modified = .now }
             if report.marks != marks { report.marks = marks }
         }
         do {

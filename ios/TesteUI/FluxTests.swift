@@ -27,6 +27,7 @@ final class FluxTests: XCTestCase {
         text.tap()
         text.typeText("Ficat normal. Nodul in lobul stang de 12 mm, nu se vizualizeaza adenopatii.")
         shot("2-ciorna")
+        XCTAssertEqual(text.value as? String, "Ficat normal. Nodul in lobul stang de 12 mm, nu se vizualizeaza adenopatii.")
         app.buttons["Verifică"].tap()
         XCTAssertTrue(app.buttons["Înapoi"].waitForExistence(timeout: 5))
         shot("3-verificare")
