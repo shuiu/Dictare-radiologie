@@ -1,6 +1,6 @@
 // Fir separat: descarcă modelul o singură dată, îl ține în memoria browserului și transcrie. Sunetul nu pleacă de pe dispozitiv.
 'use strict';
-importScripts('ort.wasm.min.js', 'nucleu.js?v=af8b1cc8');
+importScripts('ort.wasm.min.js', 'nucleu.js?v=756766ef');
 const say = (type, m = {}) => postMessage({ type, ...m });
 let rec = null, loading = null, d = null, no = 0, profile = {}, kept = [];
 const personal = () => { rec.limba.setOwn(profile.words || []); rec.tune(profile.tune || {}); };
@@ -42,11 +42,11 @@ async function load() {
     await p.cache?.put(url, r.clone()).catch(() => {}); return r;
   };
   const open = async f => ort.InferenceSession.create(new Uint8Array(await (await get(f)).arrayBuffer()), opt);
-  const vad = await open('silero_vad.onnx');
+  const vad = await open('silero_vad.onnx'), pred = await open('pred.onnx'), joint = await open('joint.onnx');
   const limba = new Limba(await new Response((await get('limba.bin.gz')).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
   const tokens = (await (await get('tokens.txt')).text()).trimEnd().split('\n').map(l => l.split('\t')[0]);
   const enc = await ort.InferenceSession.create(all, opt); all = null;
-  rec = new Recognizer(ort, { enc, vad, limba }, tokens);
+  rec = new Recognizer(ort, { enc, pred, joint, vad, limba }, tokens);
   personal();
   const w = Date.now(); await rec.decode(new Float32Array(RATE)); // prima rulare este mai lentă
   say('ready', { seconds: (Date.now() - t) / 1000, first: Date.now() - w });
@@ -63,17 +63,18 @@ onmessage = async ({ data: m }) => {
     return;
   }
   if (m.type === 'profile') { profile = m; if (rec) personal(); return; }
+  if (m.type === 'score') return say('scored', { gains: m.list.map(([skip, a, b]) => rec.limba.fluency(b, skip) - rec.limba.fluency(a, skip)) });
   if (m.type === 'try') { // transcrie din nou frazele citite, cu fiecare reglaj
-    const texts = m.tunes.map(t => { const b = new Beam(rec.tokens, rec.limba, t); return m.segments.map(ids => ids.map(i => b.run(kept[i].lp, kept[i].T).words.map(w => w.w).join(' ')).join(' ')); });
+    const texts = m.tunes.map(t => { const b = new Beam(rec.tokens, rec.limba, t); return m.segments.map(ids => ids.map(i => b.run(kept[i]).words.map(w => w.w).join(' ')).join(' ')); });
     return say('tried', { texts });
   }
   if (m.type === 'start') {
-    if (m.collect === 'nou') kept = []; // altfel continuă o citire întreruptă
+    if (m.collect !== 'continuă') kept = []; // altfel continuă o citire întreruptă
     const n = m.n, begin = () => {
       const mine = f => (...a) => { if (n === no) f(...a); };
       d = new Dictation(rec, m.rate, {
         partial: mine((text, cost, len) => { say('partial', { n, text }); say('log', { text: `provizoriu: ${len.toFixed(1)} s de sunet în ${cost.toFixed(2)} s` }); }),
-        keep: m.collect ? h => kept.push(h) : null,
+        keep: h => kept.push(h),
         final: mine((text, unsure) => say('final', { n, text, unsure, k: kept.length - 1 })), error: e => say('broken', { n, error: String(e?.message || e) }) });
       for (const x of early.splice(0)) d.push(x);
       if (over) end(n);
@@ -86,4 +87,4 @@ onmessage = async ({ data: m }) => {
   if (m.type === 'stop' && m.n === no) { over = true; if (d) end(m.n); }
 };
 const early = []; let over = false;
-const end = n => d.stop().then(() => say('done', { n }));
+const end = n => d.stop().then(() => { let revised = []; try { revised = rec.revise(kept); } catch (e) { say('log', { text: 'corectura: ' + e.message }); } say('done', { n, revised }); });
