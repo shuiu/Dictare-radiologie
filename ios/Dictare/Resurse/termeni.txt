@@ -1,0 +1,586 @@
+# Termeni radiologici pe care recunoașterea îi favorizează. Un termen pe linie.
+# general
+hipodens
+hipodensă
+hipodense
+hiperdens
+hiperdensă
+hiperdense
+izodens
+izodensă
+hipoecogen
+hipoecogenă
+hiperecogen
+hiperecogenă
+izoecogenă
+anecogen
+anecogenă
+transonic
+transonică
+hiposemnal
+hipersemnal
+izosemnal
+hipointens
+hiperintens
+hiperintensă
+hipocaptant
+hipercaptant
+hipercaptantă
+iodofil
+iodofilă
+iodofilie
+necaptant
+neiodofil
+spiculat
+spiculată
+spiculiforme
+policiclic
+policiclică
+lobulat
+lobulată
+bine delimitată
+imprecis delimitată
+contur neregulat
+contururi nete
+neomogen
+neomogenă
+omogenă
+heterogenă
+ecostructură
+ecogenitate
+parenchim
+parenchimatos
+parenchimatoasă
+parenchimatoase
+formațiune nodulară
+formațiune expansivă
+formațiune chistică
+formațiuni nodulare
+leziune focală
+leziuni focale
+leziuni osteolitice
+leziuni osteocondensante
+leziuni înlocuitoare de spațiu
+calcificări
+microcalcificări
+macrocalcificări
+necroză
+necrotică
+edem perilezional
+infiltrativ
+infiltrativă
+substanță de contrast
+postcontrast
+nativ
+timp arterial
+timp portal
+timp venos
+timp tardiv
+priză de contrast
+încărcare inelară
+wash-out
+restricție de difuzie
+secvențele
+secvență
+ponderație
+FLAIR
+STIR
+SWI
+DWI
+ADC
+TOF
+TIRADS
+BI-RADS
+PI-RADS
+LI-RADS
+Lung-RADS
+RECIST
+unități Hounsfield
+milimetri
+centimetri
+diametru axial
+diametrul maxim
+în ax scurt
+axul scurt
+craniocaudal
+anteroposterior
+transversal
+# torace
+plămânii
+plămân
+câmpuri pulmonare
+transparență pulmonară
+desen pulmonar
+desen interstițial
+hiluri pulmonare
+hilar
+hilară
+perihilar
+expansionați
+geam mat
+sticlă mată
+condensare
+condensare pulmonară
+bronhogramă aerică
+bronhogramă
+bronșiectazii
+bronșiectazie
+emfizem
+emfizem centrolobular
+emfizem paraseptal
+paraseptal
+atelectazie
+atelectazii
+atelectatic
+fibroză
+fibroatelectatic
+fibroatelectatice
+fagure de miere
+septuri interlobulare
+reticulație
+micronoduli
+micronodul
+micronodular
+nodul pulmonar
+noduli pulmonari
+subpleural
+subpleurală
+pleural
+pleurală
+revărsat pleural
+pleurezie
+pneumotorax
+hidropneumotorax
+pneumomediastin
+îngroșare pleurală
+sinus costodiafragmatic
+sinusuri costodiafragmatice
+sinusurile costodiafragmatice
+costofrenic
+diafragm
+hemidiafragm
+cupola diafragmatică
+lobul superior
+lobul inferior
+lobul mediu
+lingula
+lingular
+scizura
+scizural
+segmentul apical
+mediastin
+mediastinal
+mediastinale
+adenopatii
+adenopatie
+adenopatii mediastinale
+adenopatii hilare
+adenopatii axilare
+ganglioni
+ganglion
+ganglionară
+subcarinar
+paratraheal
+paratraheale
+traheea
+bronhiile principale
+bronhie
+endobronșic
+cord
+cardiomegalie
+indice cardiotoracic
+pericard
+pericardic
+lichid pericardic
+trombembolism pulmonar
+defect de umplere
+artera pulmonară
+arterele pulmonare
+trunchiul arterei pulmonare
+aorta ascendentă
+aorta descendentă
+aorta toracică
+aorta abdominală
+crosa aortei
+anevrism
+anevrismală
+disecție
+ateromatoză
+ateromatoase
+ateroame calcificate
+calcificări coronariene
+# abdomen
+ficat
+hepatic
+hepatică
+hepatomegalie
+steatoză hepatică
+steatozic
+lobul hepatic
+lobul caudat
+hemangiom
+hemangioame
+chist biliar
+chisturi biliare
+hepatocarcinom
+metastaze
+metastază
+determinări secundare hepatice
+determinări secundare
+vena portă
+venă portă
+venele suprahepatice
+căi biliare
+căile biliare
+căi biliare intrahepatice
+căi biliare extrahepatice
+intrahepatice
+extrahepatice
+coledoc
+calea biliară principală
+colecist
+colecistul
+colecistită
+litiază
+litiază biliară
+litiază renală
+calculi
+calcul
+alitiazic
+nelitiazic
+sludge
+pancreas
+pancreasul
+pancreatic
+pancreatită
+ductul Wirsung
+Wirsung
+necoleționat
+splina
+splină
+splenic
+splenomegalie
+suprarenale
+glandele suprarenale
+glanda suprarenală
+adenom
+rinichi
+rinichii
+rinichiul
+renal
+renală
+corticala
+index parenchimatos
+bazinet
+bazinetal
+caliceal
+hidronefroză
+ureterohidronefroză
+ureter
+ureteral
+joncțiunea pieloureterală
+excreție
+vezica urinară
+prostata
+prostată
+vezicule seminale
+uter
+uterul
+miometru
+endometru
+fibrom uterin
+anexe
+anexial
+anexială
+ovar
+fund de sac Douglas
+Douglas
+lichid liber
+lichid intraperitoneal
+ascită
+peritoneal
+peritoneală
+retroperitoneal
+retroperitoneale
+retroperitoneu
+pneumoperitoneu
+mezenter
+mezenteric
+mezenterice
+omentum
+carcinomatoză
+apendice
+apendicele
+apendicită
+cadrul colic
+colonul sigmoid
+sigmoid
+diverticuli
+diverticulită
+diverticuloză
+ileon
+ileonul terminal
+jejun
+anse intestinale
+anse subțiri
+ocluzie
+niveluri hidroaerice
+îngroșare parietală
+tranzitorie
+densificarea grăsimii
+infiltrarea grăsimii
+hernie hiatală
+hernie inghinală
+inghinale
+iliac
+iliace
+interaortocav
+lateroaortic
+# neuro
+parenchim cerebral
+cerebral
+cerebrală
+cerebelos
+cerebeloasă
+supratentorial
+infratentorial
+sistem ventricular
+sistemul ventricular
+ventriculii laterali
+ventricul
+ventricular
+nedilatat
+șanțurile corticale
+spații subarahnoidiene
+subarahnoidian
+subarahnoidiană
+subdural
+epidural
+hematom
+hemoragie
+hemoragic
+hemoragică
+intraparenchimatos
+ischemic
+ischemică
+accident vascular
+microangiopatie
+microangiopatice
+leucoaraioză
+lacunare
+substanța albă
+substanța albă periventriculară
+periventricular
+periventriculare
+demielinizante
+demielinizare
+linia mediană
+structurile liniei mediane
+corp calos
+ganglionii bazali
+nuclei bazali
+talamus
+trunchi cerebral
+punte
+fosa posterioară
+unghi pontocerebelos
+hipofiza
+șaua turcică
+hidrocefalie
+atrofie corticală
+meningiom
+glioblastom
+sinusuri paranazale
+sinusul maxilar
+sinusurile maxilare
+celule mastoidiene
+mastoidite
+polip
+artera cerebrală medie
+artera carotidă internă
+carotidă
+carotidiană
+vertebrobazilar
+stenoză
+stenoză semnificativă
+# coloană și musculoscheletal
+discopatie
+discopatie degenerativă
+protruzie
+protruzie discală
+hernie de disc
+hernie discală
+extruzie
+discal
+discală
+discuri intervertebrale
+intervertebral
+intervertebrale
+foraminal
+foraminală
+paramediană
+posteromediană
+posterolaterală
+sac dural
+sacul dural
+amprentează
+amprenta
+radiculară
+rădăcina nervoasă
+canal vertebral
+canalul medular
+măduva spinării
+con medular
+spondiloză
+spondilolistezis
+anterolistezis
+retrolistezis
+osteofite
+osteofitoză
+osteofitice
+scolioză
+lordoza
+cifoza
+tasare
+fractură
+fracturi
+fractură cominutivă
+traiect de fractură
+fără deplasare
+corticală
+osos
+osoasă
+osoase
+edem osos
+edem medular
+corpi vertebrali
+artroză
+gonartroză
+coxartroză
+artrozice
+interliniu articular
+spațiu articular
+lichid articular
+bursită
+sinovită
+menisc
+meniscul medial
+meniscul lateral
+corn posterior
+ligament
+ligamentul încrucișat anterior
+ligamentul colateral
+tendon
+tendonul supraspinosului
+supraspinos
+infraspinos
+tendinopatie
+ruptură parțială
+condromalacie
+cartilaj
+femural
+femurală
+humeral
+osteoporoză
+osteonecroză
+# sân, tiroidă, vascular
+tiroidă
+tiroidian
+tiroidiană
+lob tiroidian
+istm
+glandular
+fibroglandular
+fibroglandulare
+mamar
+mamară
+mamare
+axilar
+axilară
+cadran superoextern
+distorsiune arhitecturală
+tromboză
+tromboză venoasă
+trombus
+tromb
+compresibil
+compresibilă
+permeabil
+permeabilă
+permeabile
+flux
+# formulări
+aspect normal
+aspect CT
+aspect IRM
+fără modificări
+fără modificări semnificative
+modificări patologice
+de aspect sechelar
+sechelar
+sechelare
+degenerative
+comparativ cu examinarea
+examinarea anterioară
+staționar
+staționară
+regresie
+progresie
+sugestiv pentru
+diagnostic diferențial
+corelație clinică
+control imagistic
+concluzii
+linie nouă
+paragraf nou
+# completări
+costodiafragmatice
+bronșiectatice
+fibroatelectazie
+infrarenal
+pielocaliceal
+ureterolitiază
+colecistolitiază
+hepatosplenomegalie
+supraspinosului
+infraspinosului
+subscapular
+subscapularului
+anevrismală
+hipodensități
+hiperdensități
+hidrosalpinx
+hemoperitoneu
+hidrotorax
+hemotorax
+interstițial
+interstițială
+septal
+septală
+opacitate
+opacități
+infiltrat
+frontoparietal
+frontoparietală
+temporoparietal
+parietooccipital
+tomografia computerizată
+rezonanță magnetică
+radiografie toracică
+ecografie abdominală
+mamografie
+adenopatia
+adenopatiile
+subsegmentar
+subsegmentară
+segmentară
+pancolită
+coprostază
+aerocolie
+aerobilie
+limfonodul
+limfonoduli
+litiazic
+litiazică
+tendonului supraspinosului
+liniei mediane
