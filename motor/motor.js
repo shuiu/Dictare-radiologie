@@ -1,6 +1,6 @@
 // Fir separat: descarcă modelul o singură dată, îl ține în memoria browserului și transcrie. Sunetul nu pleacă de pe dispozitiv.
 'use strict';
-importScripts('ort.wasm.min.js', 'nucleu.js?v=7698b820');
+importScripts('ort.wasm.min.js', 'nucleu.js?v=cefc9317');
 const say = (type, m = {}) => postMessage({ type, ...m });
 let rec = null, loading = null, d = null, no = 0;
 
@@ -35,12 +35,17 @@ async function load() {
   say('loading');
   ort.env.wasm.numThreads = 1; ort.env.wasm.wasmPaths = new URL('.', location).href;
   const opt = { executionProviders: ['wasm'], enableCpuMemArena: false, enableMemPattern: false };
-  const get = async f => { const r = await fetch(f); if (!r.ok) throw new Error(f + ' ' + r.status); return r; };
+  const get = async f => { // și piesele mici rămân în memoria browserului, ca dictarea să meargă fără internet
+    const url = new URL(f + '?v=' + man.files[f], location).href, hit = await p.cache?.match(url); if (hit) return hit;
+    const r = await fetch(url); if (!r.ok) throw new Error(f + ' ' + r.status);
+    await p.cache?.put(url, r.clone()).catch(() => {}); return r;
+  };
   const open = async f => ort.InferenceSession.create(new Uint8Array(await (await get(f)).arrayBuffer()), opt);
-  const vad = await open('silero_vad.onnx'), pred = await open('pred.onnx'), joint = await open('joint.onnx');
+  const vad = await open('silero_vad.onnx');
+  const limba = new Limba(await new Response((await get('limba.bin.gz')).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
   const tokens = (await (await get('tokens.txt')).text()).trimEnd().split('\n').map(l => l.split('\t')[0]);
   const enc = await ort.InferenceSession.create(all, opt); all = null;
-  rec = new Recognizer(ort, { enc, pred, joint, vad }, tokens);
+  rec = new Recognizer(ort, { enc, vad, limba }, tokens);
   const w = Date.now(); await rec.decode(new Float32Array(RATE)); // prima rulare este mai lentă
   say('ready', { seconds: (Date.now() - t) / 1000, first: Date.now() - w });
 }

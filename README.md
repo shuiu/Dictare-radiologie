@@ -7,7 +7,8 @@ Dictare în română cu text în timp real, verificare, apoi publicare. Microfon
 La prima folosire se descarcă circa 135 MB.
 
 ## Licențe
-- Recunoașterea vocală: [Jackrabbit 110M (Romanian)](https://huggingface.co/surogate/jackrabbit-110m-ro), Surogate/Invergent, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), **numai uz necomercial**. Derivat din nvidia/parakeet-tdt_ctc-110m (CC BY 4.0). Modificări: exportat în ONNX, comprimat la 8 biți, împărțit în bucăți (`motor/enc.*.bin`, `pred.onnx`, `joint.onnx`).
+- Recunoașterea vocală: [Jackrabbit 110M (Romanian)](https://huggingface.co/surogate/jackrabbit-110m-ro), Surogate/Invergent, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), **numai uz necomercial**. Derivat din nvidia/parakeet-tdt_ctc-110m (CC BY 4.0). Modificări: exportat în ONNX, comprimat la 8 biți, împărțit în bucăți (`motor/enc.*.bin`); se folosește numai ieșirea CTC.
+- Modelul de limbă `motor/limba.bin.gz`, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), **numai uz necomercial**: statistici de cuvinte calculate din [MedQARo](https://github.com/ana-rogoz/MedQARo) (CC BY-NC-SA 4.0), după refacerea diacriticelor și eliminarea expresiilor care apar la mai puțin de trei pacienți, și din pagini românești din [FineWeb-2](https://huggingface.co/datasets/HuggingFaceFW/fineweb-2) (ODC-By 1.0). Nu conține textele.
 - [ONNX Runtime Web](https://github.com/microsoft/onnxruntime), MIT. În `ort-wasm-simd-threaded.mjs` este redusă memoria maximă cerută, ca să pornească pe iPhone.
 - [Silero VAD](https://github.com/snakers4/silero-vad), MIT.
 - Dicționarul de cuvinte: derivat din dicționarul Hunspell pentru română, GPL/LGPL/MPL.

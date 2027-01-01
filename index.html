@@ -143,7 +143,7 @@ dialog textarea{width:100%;border:1px solid var(--line);border-radius:6px;paddin
     <div class="tools">
       <button id="termsBtn">Termenii mei</button>
       <p id="trial" hidden>Variantă de probă. Vocea este transcrisă pe acest dispozitiv și nu pleacă de pe el. Rapoartele rămân numai în acest browser, care le poate șterge. Nu introduce date reale de pacient.</p>
-      <details id="tech" hidden><summary>Detalii tehnice</summary><p>Recunoaștere: Jackrabbit 110M (Romanian) de la Surogate/Invergent, licență <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>, numai pentru uz necomercial, comprimat pentru browser.</p><p id="log"></p></details>
+      <details id="tech" hidden><summary>Detalii tehnice</summary><p>Recunoaștere: Jackrabbit 110M (Romanian) de la Surogate/Invergent, licență <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>, numai pentru uz necomercial, comprimat pentru browser.</p><p>Model de limbă: statistici de cuvinte calculate din <a href="https://github.com/ana-rogoz/MedQARo">MedQARo</a> (CC BY-NC-SA 4.0) și din pagini românești din <a href="https://huggingface.co/datasets/HuggingFaceFW/fineweb-2">FineWeb-2</a> (ODC-By 1.0). Se distribuie sub CC BY-NC-SA 4.0, numai pentru uz necomercial. Nu conține textele și nici expresii rare din epicrize.</p><p id="log"></p></details>
       <button id="phoneBtn">Conectează iPhone-ul</button>
     </div>
   </aside>
@@ -640,8 +640,8 @@ class LocalSpeech {
   static onstate = () => {};
   static set(state, more = {}) { if (state !== LocalSpeech.state) LocalSpeech.note('model: ' + state); LocalSpeech.state = state; LocalSpeech.onstate(state, more); }
   static open() {
-    if (typeof WebAssembly === 'undefined' || typeof AudioWorkletNode === 'undefined') return LocalSpeech.set('error', { error: 'Browserul acesta este prea vechi pentru recunoașterea locală. Actualizează iOS.', final: true });
-    const w = LocalSpeech.w = new Worker('motor/motor.js?v=7698b820');
+    if (typeof WebAssembly === 'undefined' || typeof AudioWorkletNode === 'undefined') return LocalSpeech.set('error', { error: 'Browserul acesta este prea vechi pentru recunoașterea locală. Actualizează browserul.', final: true });
+    const w = LocalSpeech.w = new Worker('motor/motor.js?v=cefc9317');
     w.onerror = e => { LocalSpeech.note('motor: ' + e.message); LocalSpeech.set('error', { error: 'Motorul de recunoaștere nu a pornit. ' + (e.message || '') }); LocalSpeech.now?.lost(); };
     w.onmessage = ({ data: m }) => {
       const now = LocalSpeech.now;
@@ -660,15 +660,15 @@ class LocalSpeech {
 
   async start(on) {
     this.on = on; this.n = LocalSpeech.count = (LocalSpeech.count || 0) + 1;
-    if (!navigator.mediaDevices?.getUserMedia) throw new Error('Pagina nu are acces la microfon aici. Deschide-o direct în Safari.');
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('Pagina nu are acces la microfon aici. Deschide-o direct în Chrome, Edge sau Safari.');
     try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch { /* neacceptat */ }
     this.ctx = new (self.AudioContext || self.webkitAudioContext)(); // direct din apăsare: Safari cere asta
     const up = this.ctx.resume();
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
-    } catch (e) { this.release(); throw new Error(e.name === 'NotAllowedError' ? 'Pagina nu are voie la microfon. În Safari, apasă butonul din stânga adresei, alege setările site-ului și permite microfonul, apoi apasă din nou Dictează.' : MIC_ERRORS[e.name] || 'Microfonul nu a pornit: ' + e.message); }
+    } catch (e) { this.release(); throw new Error(e.name === 'NotAllowedError' ? 'Pagina nu are voie la microfon. Apasă butonul din stânga adresei, permite microfonul, apoi apasă din nou Dictează.' : MIC_ERRORS[e.name] || 'Microfonul nu a pornit: ' + e.message); }
     try {
-      await this.ctx.audioWorklet.addModule('motor/captare.js?v=7698b820');
+      await this.ctx.audioWorklet.addModule('motor/captare.js?v=cefc9317');
       await Promise.race([up, new Promise(r => setTimeout(r, 2000))]);
       if (this.ctx.state !== 'running') await Promise.race([this.ctx.resume(), new Promise(r => setTimeout(r, 1000))]);
       LocalSpeech.now = this;
@@ -1078,7 +1078,7 @@ async function watchEngine() {
 function localEngine(state, m) {
   const mb = n => Math.round(n / 1e6);
   engineReady = state === 'ready' || state === 'loading'; // în timpul pregătirii vocea se înregistrează și se transcrie după
-  if (state === 'missing') { notice(`Recunoașterea vocală rulează pe telefon și se descarcă o singură dată: ${mb(LocalSpeech.size)} MB, de preferat pe Wi-Fi.`, { info: true, actions: [['Descarcă', () => LocalSpeech.load()]] }); $('notice').querySelector('button').className = 'main'; }
+  if (state === 'missing') { notice(`Recunoașterea vocală rulează pe acest dispozitiv și se descarcă o singură dată: ${mb(LocalSpeech.size)} MB, de preferat pe Wi-Fi.`, { info: true, actions: [['Descarcă', () => LocalSpeech.load()]] }); $('notice').querySelector('button').className = 'main'; }
   if (state === 'download') {
     if (localEngine.at === mb(m.got)) return;
     localEngine.at = mb(m.got);
