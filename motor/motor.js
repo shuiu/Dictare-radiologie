@@ -1,8 +1,9 @@
 // Fir separat: descarcă modelul o singură dată, îl ține în memoria browserului și transcrie. Sunetul nu pleacă de pe dispozitiv.
 'use strict';
-importScripts('ort.wasm.min.js', 'nucleu.js?v=cefc9317');
+importScripts('ort.wasm.min.js', 'nucleu.js?v=af8b1cc8');
 const say = (type, m = {}) => postMessage({ type, ...m });
-let rec = null, loading = null, d = null, no = 0;
+let rec = null, loading = null, d = null, no = 0, profile = {}, kept = [];
+const personal = () => { rec.limba.setOwn(profile.words || []); rec.tune(profile.tune || {}); };
 
 async function pieces() {
   const man = await fetch('model.json', { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error('model.json ' + r.status); return r.json(); }).catch(async e => {
@@ -46,6 +47,7 @@ async function load() {
   const tokens = (await (await get('tokens.txt')).text()).trimEnd().split('\n').map(l => l.split('\t')[0]);
   const enc = await ort.InferenceSession.create(all, opt); all = null;
   rec = new Recognizer(ort, { enc, vad, limba }, tokens);
+  personal();
   const w = Date.now(); await rec.decode(new Float32Array(RATE)); // prima rulare este mai lentă
   say('ready', { seconds: (Date.now() - t) / 1000, first: Date.now() - w });
 }
@@ -60,12 +62,19 @@ onmessage = async ({ data: m }) => {
     loading ??= load().then(() => { for (const f of waiting.splice(0)) f(); }, e => { say('failed', { error: String(e?.message || e) }); }).finally(() => { loading = null; });
     return;
   }
+  if (m.type === 'profile') { profile = m; if (rec) personal(); return; }
+  if (m.type === 'try') { // transcrie din nou frazele citite, cu fiecare reglaj
+    const texts = m.tunes.map(t => { const b = new Beam(rec.tokens, rec.limba, t); return m.segments.map(ids => ids.map(i => b.run(kept[i].lp, kept[i].T).words.map(w => w.w).join(' ')).join(' ')); });
+    return say('tried', { texts });
+  }
   if (m.type === 'start') {
+    if (m.collect === 'nou') kept = []; // altfel continuă o citire întreruptă
     const n = m.n, begin = () => {
       const mine = f => (...a) => { if (n === no) f(...a); };
       d = new Dictation(rec, m.rate, {
         partial: mine((text, cost, len) => { say('partial', { n, text }); say('log', { text: `provizoriu: ${len.toFixed(1)} s de sunet în ${cost.toFixed(2)} s` }); }),
-        final: mine((text, unsure) => say('final', { n, text, unsure })), error: e => say('broken', { n, error: String(e?.message || e) }) });
+        keep: m.collect ? h => kept.push(h) : null,
+        final: mine((text, unsure) => say('final', { n, text, unsure, k: kept.length - 1 })), error: e => say('broken', { n, error: String(e?.message || e) }) });
       for (const x of early.splice(0)) d.push(x);
       if (over) end(n);
     };

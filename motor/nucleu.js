@@ -83,7 +83,7 @@ class Limba {
   // termenii utilizatorului: cuvânt -> probabilitate (log10), ca să nu mai fie tratați drept necunoscuți
   setOwn(words) {
     this.own = new Map(); this.ownPre = new Set();
-    for (const w of words) { const i = this.ids.get(w); this.own.set(w, -3.5); for (let k = 1; i === undefined && k <= w.length; k++) this.ownPre.add(w.slice(0, k)); }
+    for (const w of words) { const i = this.ids.get(w); this.own.set(w, -4.5); for (let k = 1; i === undefined && k <= w.length; k++) this.ownPre.add(w.slice(0, k)); }
   }
   find(a, lo, hi, v) { while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < v) lo = m + 1; else hi = m; } return lo; }
   bigram(a, b) { const hi = this.first[a + 1], i = this.find(this.w2, this.first[a], hi, b); return i < hi && this.w2[i] === b ? i : -1; }
@@ -172,7 +172,7 @@ class Recognizer {
     const ws = this.beam.run(lp, T).words;
     return { text: ws.map(w => w.w).join(' '), unsure: ws.filter(w => w.p < -0.9 && w.w.length > 2).map(w => w.w.replace(/[.,;:?!]/g, '')) };
   }
-  async decode(x) { return this.read(await this.hear(x)); }
+  async decode(x, keep) { const h = await this.hear(x); keep?.({ lp: h.lp.slice(), T: h.T }); return this.read(h); }
 }
 
 // ---------- o dictare: taie vocea la pauze, redă provizoriu fragmentul curent și definitiv pe cele încheiate ----------
@@ -193,7 +193,7 @@ class Dictation {
         this.speech = false; this.buf = new Float32Array(0);
       }
       if (this.jobs.length) {
-        const job = this.jobs.shift(), r = await this.rec.decode(job);
+        const job = this.jobs.shift(), r = await this.rec.decode(job, this.on.keep);
         this.on.final(r.text, r.unsure);
         continue;
       }
