@@ -184,6 +184,117 @@ class Beam {
   }
 }
 // ---------- decodare TDT: la fiecare pas modelul alege o bucată de cuvânt și câte cadre sare ----------
+// O frază-cheie căutată direct pe sunet: cât de probabil este ca tot fragmentul să fie exact fraza.
+// Numele examenelor spuse singure ies des stâlcite în text („RMN genunchi” devine „rămâne genunchi”), dar pe sunet se recunosc.
+const PAUSE = /^[▁.,;:?!]+$/;
+function spot(x, tokens, text, best, limit) { // best: cel mai bun scor posibil până la fiecare cadru
+  const goal = '▁' + text.replace(/ /g, '▁'), N = goal.length, B = 4096, key = (pos, k) => pos * B + k + 1;
+  let cur = new Map([[0, 0]]);
+  for (let t = 0; t < x.T; t++) {
+    const next = new Map(), worst = best[t + 1] + limit * N - 3, gap = Math.max(x.gap[t], -14), from = x.at[t], to = x.at[t + 1];
+    const put = (s, v) => { if (v < worst) return; const o = next.get(s); if (o === undefined || v > o) next.set(s, v); };
+    for (const [s, v] of cur) {
+      const pos = Math.floor(s / B), last = s % B - 1; put(key(pos, -1), v + gap);
+      let same = -11;
+      for (let i = from; i < to; i++) {
+        const k = x.k[i], p = v + x.v[i]; if (k === last) { same = x.v[i]; continue; } if (p < worst) continue;
+        const w = tokens[k];
+        if (PAUSE.test(w)) put(key(pos, k), p);
+        else if (goal.startsWith(w, pos)) put(key(pos + w.length, k), p);
+        else if (goal[pos] === '▁' && goal.startsWith(w, pos + 1)) put(key(pos + 1 + w.length, k), p - 0.5); // cuvinte legate
+        else if (w[0] === '▁' && goal.startsWith(w.slice(1), pos)) put(key(pos + w.length - 1, k), p - 0.5); // cuvânt rupt
+      }
+      if (last >= 0) put(s, v + same);
+    }
+    if (!next.size) return -Infinity;
+    cur = next;
+  }
+  let out = -Infinity; for (const [s, v] of cur) if (Math.floor(s / B) === N && v > out) out = v;
+  return out;
+}
+// Toate locurile din fragment unde se aude una dintre expresii: { q, a, b, r, whole }, cadrele a..b, r pe literă, whole: nu e bucată din alt cuvânt.
+function find(x, tokens, list, limit = -0.8) {
+  const B = 4096, out = [], top = new Float32Array(x.T), arg = new Int32Array(x.T).fill(-1);
+  const all = list.map(q => ({ q, goal: '▁' + q.say.replace(/ /g, '▁'), cur: new Map() }));
+  for (let t = 0; t < x.T; t++) { top[t] = x.gap[t]; for (let i = x.at[t]; i < x.at[t + 1]; i++) if (x.v[i] > top[t]) { top[t] = x.v[i]; arg[t] = x.k[i]; } }
+  for (let t = 0; t < x.T; t++) {
+    const from = x.at[t], to = x.at[t + 1], best = top[t], gap = Math.max(x.gap[t], -14) - best;
+    for (const g of all) {
+      const { goal } = g, N = goal.length, worst = limit * N - 1, next = new Map();
+      const put = (s, v, a) => { if (v < worst) return; const o = next.get(s); if (!o || v > o[0]) next.set(s, [v, a]); };
+      for (const [s, [v, a]] of g.cur) {
+        const pos = Math.floor(s / B), last = s % B - 1; let same = -11;
+        if (pos < N) put(pos * B, v + gap, a);
+        for (let i = from; i < to; i++) {
+          const k = x.k[i]; if (k === last) { same = x.v[i]; continue; }
+          const p = v + x.v[i] - best; if (p < worst || pos >= N) continue;
+          const w = tokens[k];
+          if (PAUSE.test(w)) put(pos * B + k + 1, p, a);
+          else if (goal.startsWith(w, pos)) put((pos + w.length) * B + k + 1, p, a);
+          else if (goal[pos] === '▁' && goal.startsWith(w, pos + 1)) put((pos + 1 + w.length) * B + k + 1, p - 0.5, a);
+          else if (w[0] === '▁' && goal.startsWith(w.slice(1), pos)) put((pos + w.length - 1) * B + k + 1, p - 0.5, a);
+        }
+        if (last >= 0) put(s, v + same - best, a);
+      }
+      for (let i = from; i < to; i++) { // expresia poate începe la orice cadru
+        const k = x.k[i], w = tokens[k], p = x.v[i] - best; if (p < worst) continue;
+        if (w === '▁') put(B + k + 1, p, t); else if (goal.startsWith(w)) put(w.length * B + k + 1, p, t); else if (goal.startsWith(w, 1)) put((1 + w.length) * B + k + 1, p - 1.5, t);
+      }
+      g.cur = next;
+      for (const [s, [v, a]] of next) if (Math.floor(s / B) === N && v >= limit * N) out.push({ q: g.q, a, b: t, v, r: v / N, n: N });
+    }
+  }
+  out.sort((p, q) => (q.v + q.n * 0.9) - (p.v + p.n * 0.9) || p.b - q.b); // din cele suprapuse rămâne cea mai lungă și mai sigură
+  const keep = []; for (const o of out) if (!keep.some(k => o.a <= k.b && o.b >= k.a)) keep.push(o);
+  const starts = t => { let k = -1; for (t++; t < x.T && (k = arg[t]) < 0; t++); return k < 0 || /^[▁.,;:?!]/.test(tokens[k]); };
+  for (const f of keep) { let t = f.b + 1; while (t < x.T && arg[t] === arg[f.b] && arg[t] >= 0) t++; f.whole = starts(t - 1) && (arg[f.a] < 0 || /^[▁.,;:?!]/.test(tokens[arg[f.a]])); }
+  return keep.sort((p, q) => p.a - q.a);
+}
+const bare = s => s.toLowerCase().replace(/[ăâ]/g, 'a').replace(/î/g, 'i').replace(/[șş]/g, 's').replace(/[țţ]/g, 't').replace(/[^a-z\d]/g, '');
+function edits(a, b) { let p = Array.from({ length: b.length + 1 }, (_, j) => j); for (let i = 1; i <= a.length; i++) { const q = [i]; for (let j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1])); p = q; } return p[b.length]; }
+// Pune în textul auzit semnele și prescurtările găsite pe sunet. toks: [{ s, t, p }]; întoarce cuvintele și ce a rămas de întrebat.
+function dress(toks, found, R, mr) {
+  const maybe = [], text = l => l.map(t => t.s).join('').replace(/▁/g, ' ').trim(), clean = w => w.replace(/[.,;:?!]/g, '');
+  const near = (i, d) => { let w = ''; if (d > 0) { for (; i < toks.length; i++) { if (w && toks[i].s[0] === '▁') break; w += toks[i].s; } } else for (i--; i >= 0; i--) { w = toks[i].s + w; if (toks[i].s[0] === '▁' && clean(w).length > 1) break; } return clean(w.replace('▁', '')); };
+  mr = mr || R.MR.test(text(toks));
+  for (const f of [...found].reverse()) {
+    const { q } = f, goal = bare(q.say); let best = null;
+    const lo = toks.findIndex(t => t.t >= f.a - 3), from = lo < 0 ? toks.length : lo; let hi = from; while (hi < toks.length && toks[hi].t <= f.b + 3) hi++;
+    for (let i = from; i <= hi; i++) for (let j = i; j <= hi; j++) {
+      let c = Math.min(edits(bare(text(toks.slice(i, j))), goal), edits(bare(text(toks.slice(i, j))), bare(q.to)));
+      for (let k = from; k < hi; k++) { const t = toks[k].t, out = Math.max(f.a - t, t - f.b, 0); c += k >= i && k < j ? 0.5 * out : out ? 0 : 0.6; }
+      if (q.sign && (i === j || c > 0.55 * goal.length)) continue;
+      if (!best || c < best.c) best = { i, j, c };
+    }
+    if (!best) { // semnul s-a auzit, dar în text nu a rămas nimic din el: intră între cuvinte, fără să înlocuiască ceva
+      let at = toks.length, d = Infinity; toks.push({ s: '▁', t: Infinity });
+      toks.forEach((t, k) => { if (t.s[0] !== '▁') return; const x = Math.abs(t.t - f.b) / (t.t >= f.a ? 1 : 0.5); if (x < d || (k === toks.length - 1 && d > 8)) { d = x; at = k; } });
+      toks.pop(); best = { i: at, j: at };
+    }
+    const { i, j } = best, prev = found.some(o => o !== f && !o.q.sign && o.b < f.a && f.a - o.b < 5) ? 'T1' : near(i, -1), next = near(j, 1);
+    let sure;
+    if (q.sign) sure = f.r > -0.7 && (f.whole || q.say !== 'punct');
+    else {
+      const any = R.ANY.has(q.to) && f.whole;
+      if (!any && !mr && !(f.n >= 8 && f.whole && f.r > -0.35)) continue;
+      if (/^T[12]$/.test(q.to) && R.UNIT.test(next)) continue;
+      if (R.AFTER.has(q.to) && !R.BEFORE.test(prev)) continue;
+      if (!f.whole && f.n < 7 && !R.BEFORE.test(prev)) continue;
+      sure = (mr || any) && f.r > (R.ANY.has(q.to) ? -0.35 : f.whole ? -0.6 : -0.45);
+    }
+    if (q.sign && !sure) continue;
+    let a = i, b = j; // pentru o sugestie se iau cuvintele întregi
+    const rest = toks.slice(j); let tail = ''; if (j > i && rest.length && !/^[▁.,;:?!]/.test(rest[0].s)) { let e = j; while (e < toks.length && !/^[▁.,;:?!]/.test(toks[e].s)) tail += toks[e++].s; b = e; }
+    if (sure) {
+      const put = [{ s: '▁' + q.to, t: f.a, p: 0, own: true }]; if (tail.length === 1 && !/[aeiouăîș]/.test(tail)) toks.splice(j, b - j); else if (tail) toks[j] = { ...toks[j], s: '▁' + toks[j].s };
+      toks.splice(i, j - i, ...put);
+    } else {
+      while (a > 0 && a < toks.length && toks[a].s[0] !== '▁') a--;
+      const h = text(toks.slice(a, b)), head = text(toks.slice(a, i)); const t = [head, q.to, tail.length > 1 ? tail : ''].filter(Boolean).join(' '), was = h.replace(/[.,;:?!]+$/, ''); if (was && was !== t) maybe.push({ h: was, t });
+    }
+  }
+  return { toks, maybe: maybe.reverse() };
+}
 class Recognizer {
   constructor(ort, m, tokens) { Object.assign(this, { ort, ...m, tokens }); this.tune({}); } // m: enc, pred, joint, vad, limba
   tune(t) { this.beam = new Beam(this.tokens, this.limba, t); }
@@ -194,26 +305,39 @@ class Recognizer {
     const f32 = (a, d) => new Tensor('float32', a, d);
     const heard = await this.enc.run({ audio_signal: f32(data, [1, MELS, T]) }), e = heard.enc, E = e.data, n = e.dims[1], D = e.dims[2];
     const step = async (k, h, c0) => this.pred.run({ token: new Tensor('int64', BigInt64Array.of(BigInt(k)), [1, 1]), h, c: c0 });
-    keep?.(sparse(heard.logprobs.data, heard.logprobs.dims[1], V));
-    let s = await this.begin(step, f32, V), here = 0; const ws = [];
+    const seen = sparse(heard.logprobs.data, heard.logprobs.dims[1], V); keep?.(seen);
+    let s = await this.begin(step, f32, V), here = 0; const ws = []; let toks = [], maybe = [];
     for (let t = 0; t < n;) {
       const l = (await this.joint.run({ e: f32(E.slice(t * D, t * D + D), [1, 1, D]), p: s.p })).logits.data;
       let k = 0, d = 0; for (let v = 1; v <= V; v++) if (l[v] > l[k]) k = v;
       for (let v = 1; v < l.length - V - 1; v++) if (l[V + 1 + v] > l[V + 1 + d]) d = v;
       if (k !== V) {
         let z = 0; for (let v = 0; v <= V; v++) z += Math.exp(l[v] - l[k]);
-        const tok = this.tokens[k], p = -Math.log(z);
-        if (tok[0] === '▁' || !ws.length) ws.push({ w: tok.replace('▁', ''), p }); else { const w = ws.at(-1); w.w += tok; w.p = Math.min(w.p, p); }
+        toks.push({ s: this.tokens[k], t, p: -Math.log(z) });
         s = await step(k, s.h1, s.c1); here++;
       }
       if (!d && (k === V || here >= 10)) d = 1;
       if (d) here = 0;
       t += d;
     }
+    if (this.R) ({ toks, maybe } = dress(toks, find(seen, this.low ??= this.tokens.map(t => t.toLowerCase()), this.list ??= [...this.R.SEMNE, ...this.R.PRESCURTARI]), this.R, this.mr));
+    for (const { s: tok, p, own } of toks) if (tok[0] === '▁' || !ws.length || ws.at(-1).own) ws.push({ w: tok.replace('▁', ''), p, own }); else { const w = ws.at(-1); w.w += tok; w.p = Math.min(w.p, p); }
     const out = ws.filter(w => w.w);
-    return { text: out.map(w => w.w).join(' '), unsure: out.filter(w => w.p < -0.9 && w.w.length > 2).map(w => w.w.replace(/[.,;:?!]/g, '')) };
+    return { maybe, text: out.map(w => w.w).join(' ').replace(/ (?=[.,;:?!])/g, ''), unsure: out.filter(w => w.p < -0.9 && w.w.length > 2).map(w => w.w.replace(/[.,;:?!]/g, '')) };
   }
   async begin(step, f32, V) { return this.first ??= await step(V, f32(new Float32Array(640), [1, 1, 640]), f32(new Float32Array(640), [1, 1, 640])); }
+  // list: { id, say, ... }. Întoarce cea mai bună potrivire: r pe literă (0 este perfect), m distanța până la următorul id.
+  spot(x, list, limit = -1.6) {
+    const low = this.low ??= this.tokens.map(t => t.toLowerCase()), best = new Float32Array(x.T + 1), top = new Map();
+    for (let t = 0; t < x.T; t++) { let m = x.gap[t]; for (let i = x.at[t]; i < x.at[t + 1]; i++) if (x.v[i] > m) m = x.v[i]; best[t + 1] = best[t] + m; }
+    for (const q of list) {
+      if (q.say.length > 2 * x.T) continue;
+      const v = spot(x, low, q.say, best, limit); if (v === -Infinity) continue;
+      const o = top.get(q.id); if (!o || v > o.v) top.set(q.id, { v, r: (v - best[x.T]) / (q.say.length + 1), q });
+    }
+    const [a, b] = [...top.values()].sort((x, y) => y.v - x.v);
+    return a ? { ...a.q, r: a.r, m: b ? a.v - b.v : 99, rival: b?.q.id } : null;
+  }
   // Corectura de la sfârșit: toate fragmentele, în ordine, fiecare în contextul celui dinainte.
   revise(list) {
     let last = [-1, -1];
@@ -240,7 +364,7 @@ class Dictation {
       }
       if (this.jobs.length) {
         const job = this.jobs.shift(), r = await this.rec.decode(job, this.on.keep);
-        this.on.final(r.text, r.unsure);
+        this.on.final(r.text, r.unsure, r.maybe);
         continue;
       }
       if (this.stopped) { this.over = true; return this.finish(); }
@@ -281,4 +405,4 @@ class Dictation {
   cut(at) { this.jobs.push(this.buf.slice(0, at)); this.buf = this.buf.slice(at); this.segment++; this.decoded = 0; }
 }
 const concat = (a, b) => { const r = new Float32Array(a.length + b.length); r.set(a); r.set(b, a.length); return r; };
-if (typeof module !== 'undefined') module.exports = { Resampler, Recognizer, Limba, Beam, sparse, Dictation, features, RATE };
+if (typeof module !== 'undefined') module.exports = { find, dress, Resampler, Recognizer, Limba, Beam, sparse, Dictation, features, RATE };
